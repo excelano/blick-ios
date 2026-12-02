@@ -12,6 +12,7 @@ import Foundation
 
 struct UserResponse: Decodable {
     let id: String
+    let displayName: String?
     let mail: String?
     let userPrincipalName: String?
 }

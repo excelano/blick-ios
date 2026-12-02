@@ -8,6 +8,7 @@ import BlickKit
 
 enum Constants {
     static let redirectURI = "msauth.com.excelano.checkin://auth"
+    static let keychainSharingGroup = "com.microsoft.adalcache"
 
     static let teamsEnabled: Bool = true
 

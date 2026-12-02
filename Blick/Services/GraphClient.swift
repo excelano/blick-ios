@@ -10,15 +10,12 @@ import Klartext
 import KlartextUI
 import os
 
-/// Bridges the app's `AuthService` to `GraphCore`'s token-provider seam.
-/// Keeps Graph's HTTP layer free of any MSAL dependency: `GraphCore` asks for
-/// a token, this hands back whatever the app's auth flow produces.
 private struct AppTokenProvider: GraphTokenProvider {
-    let authService: AuthService
+    let session: AccountSession
     let enableTeams: Bool
 
     func graphAccessToken() async throws -> String {
-        try await authService.acquireTokenSilently(enableTeams: enableTeams)
+        try await session.accessToken(enableTeams: enableTeams)
     }
 }
 
@@ -30,9 +27,9 @@ final class GraphClient {
     private var userID = ""
     private var userMail = ""
 
-    init(authService: AuthService, enableTeams: Bool) {
+    init(session: AccountSession, enableTeams: Bool) {
         self.core = GraphCore(
-            tokenProvider: AppTokenProvider(authService: authService, enableTeams: enableTeams)
+            tokenProvider: AppTokenProvider(session: session, enableTeams: enableTeams)
         )
     }
 
