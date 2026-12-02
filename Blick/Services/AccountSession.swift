@@ -162,7 +162,7 @@ enum AuthError: LocalizedError {
     case adminConsentRequired(code: String?)
     case wrongAccount(address: String)
     case alreadyAdded
-    case accountsUnreadable
+    case accountsLocked
     #if DEBUG
     case demoMode
     #endif
@@ -192,7 +192,7 @@ enum AuthError: LocalizedError {
             return "That sign-in was for a different account. Sign in as \(address)."
         case .alreadyAdded:
             return "That account is already added."
-        case .accountsUnreadable:
+        case .accountsLocked:
             return "Blick couldn't read its saved accounts, so it added nothing. Unlock your iPhone and try again."
         #if DEBUG
         case .demoMode:

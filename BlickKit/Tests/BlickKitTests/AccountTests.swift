@@ -83,6 +83,40 @@ struct AccountTests {
         #expect(store.read() == .accounts([a, b]))
     }
 
+    @Test func addingOverAnUnreadableListBacksItUpAndStartsANewOne() {
+        let suite = "test.\(UUID())"
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let store = AccountsStore(suite: suite)
+        let garbage = Data("not json".utf8)
+        UserDefaults(suiteName: suite)!.set(garbage, forKey: "accounts")
+        #expect(store.prepareToAdd(protectedDataAvailable: true) == .ready([]))
+        #expect(UserDefaults(suiteName: suite)!.data(forKey: "accounts.unreadable") == garbage)
+        #expect(store.save([account()]))
+        #expect(store.read() == .accounts([account()]))
+    }
+
+    @Test func addingWhileLockedRefusesAndLeavesTheList() {
+        let suite = "test.\(UUID())"
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let store = AccountsStore(suite: suite)
+        let garbage = Data("not json".utf8)
+        UserDefaults(suiteName: suite)!.set(garbage, forKey: "accounts")
+        #expect(store.prepareToAdd(protectedDataAvailable: false) == .locked)
+        #expect(UserDefaults(suiteName: suite)!.data(forKey: "accounts") == garbage)
+        #expect(UserDefaults(suiteName: suite)!.object(forKey: "accounts.unreadable") == nil)
+        #expect(!store.save([account()]))
+    }
+
+    @Test func addingOverAReadableListKeepsIt() {
+        let suite = "test.\(UUID())"
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let store = AccountsStore(suite: suite)
+        #expect(store.prepareToAdd(protectedDataAvailable: true) == .ready([]))
+        store.save([account()])
+        #expect(store.prepareToAdd(protectedDataAvailable: true) == .ready([account()]))
+        #expect(UserDefaults(suiteName: suite)!.object(forKey: "accounts.unreadable") == nil)
+    }
+
     @Test func blankRegistrationFieldsMeanPublished() {
         #expect(AccountRegistration.clientID("  ") == PublishedConfig.clientID)
         #expect(AccountRegistration.clientID(" abc \n") == "abc")

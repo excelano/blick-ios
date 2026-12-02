@@ -40,11 +40,31 @@ public struct AccountsStore: Sendable {
     }
 
     private static let key = "accounts"
+    private static let unreadableBackupKey = "accounts.unreadable"
 
     public enum Contents: Equatable, Sendable {
         case absent
         case accounts([Account])
         case unreadable
+    }
+
+    public enum AddReadiness: Equatable, Sendable {
+        case ready([Account])
+        case locked
+    }
+
+    public func prepareToAdd(protectedDataAvailable: Bool) -> AddReadiness {
+        guard protectedDataAvailable, let defaults = UserDefaults(suiteName: suite) else { return .locked }
+        switch read() {
+        case .absent:
+            return .ready([])
+        case .accounts(let accounts):
+            return .ready(accounts)
+        case .unreadable:
+            defaults.set(defaults.object(forKey: Self.key), forKey: Self.unreadableBackupKey)
+            defaults.removeObject(forKey: Self.key)
+            return .ready([])
+        }
     }
 
     public func read() -> Contents {

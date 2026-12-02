@@ -94,10 +94,9 @@ final class Accounts {
             throw AuthError.notAuthenticated
         }
 
-        switch store.read() {
-        case .accounts(let stored): adopt(stored)
-        case .absent: break
-        case .unreadable: throw AuthError.accountsUnreadable
+        switch store.prepareToAdd(protectedDataAvailable: UIApplication.shared.isProtectedDataAvailable) {
+        case .ready(let stored): adopt(stored)
+        case .locked: throw AuthError.accountsLocked
         }
 
         if let existing = accounts.first(where: { $0.homeAccountID == homeAccountID }) {
@@ -125,7 +124,7 @@ final class Accounts {
                 .compactMap { $0 }.first { !$0.isEmpty } ?? "",
             displayName: me.displayName ?? ""
         )
-        guard store.save(accounts + [account]) else { throw AuthError.accountsUnreadable }
+        guard store.save(accounts + [account]) else { throw AuthError.accountsLocked }
         accounts.append(account)
         UserDefaults.standard.removeObject(forKey: AppStorageKey.customClientID)
         UserDefaults.standard.removeObject(forKey: AppStorageKey.customTenantID)
