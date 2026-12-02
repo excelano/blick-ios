@@ -21,10 +21,16 @@ Every *persisted* identifier still says `checkin`. These are stored outside the 
 - `com.excelano.checkin.refresh`, the `BGTaskScheduler` identifier, which must match `BGTaskSchedulerPermittedIdentifiers` in Info.plist.
 - The WidgetKit `kind` strings: `"CheckInWidget"` in `BlickWidget/BlickWidget.swift` and `"CheckInWatchCorner"`, `"CheckInWatchRectangular"`, `"CheckInWatchCircular"`, `"CheckInWatchInline"` in `BlickWatchWidget/BlickWatchWidget.swift`. Rename one and the widget or complication vanishes from every home screen and watch face that already has it.
 - The eight `ControlKind` values (`com.excelano.checkin.control.*`), for the same reason — a renamed control disappears from Control Center.
+- The accounts keys: `accounts` (the list) and `account.<id>.<key>` (each account's stores) in the App Group, and `viewedAccount` and `lastSenderAccount` in `UserDefaults.standard`. An account's `<id>` is generated once when it is added and never changes.
+- The per-account notification identifier forms `blick.meeting.<accountId>.`, `blick.reminder.<accountId>.` and `blick.message.<accountId>.`, which removing an account and clearing by prefix depend on.
 
 The trap worth remembering: `CheckInWidget` was both a Swift type name and the widget's `kind` string, spelled identically. A blanket find-and-replace renames both.
 
 The local-notification prefix is `blick.meeting.`; pending notifications live in iOS's store rather than in the app, `MeetingNotifications.clearAll` cancels by prefix, and `legacyIdentifierPrefixes` sweeps the prefixes earlier builds scheduled under. The rule reaches past the `com.excelano.*` shape: **anything the app writes into an OS-owned store keyed by a string** — notification identifiers, widget kinds, control kinds, App Group and UserDefaults keys, keychain items — is a persisted identifier even when it looks like an ordinary internal constant. Audit changed *string literals*, not just identifiers matching the bundle ID.
+
+## Accounts and the `Workday`
+
+`Accounts` owns the accounts list and one `AccountSession` (MSAL tokens and sign-in) per account. Each signed-in account has its own `Inbox` over its own `GraphClient`, and `Inbox` knows nothing of other accounts. Views, intents and the watch relay read `Workday`, never an `Inbox`: with one account in scope it passes through to that inbox, with several it merges their reads (ordering, conflicts, presence agreement) and routes each action to the inbox that owns the item, refusing an action whose owner it cannot find. The filter (`Workday.viewed`) chooses which inboxes are in scope. Logic that can be tested without the app target (merge order, conflicts, owner memory, short names, presence agreement, the single-account upgrade) lives in BlickKit with its tests. Demo mode (`--demo`, Debug only) gives `Accounts` two in-memory accounts with no MSAL, keychain or stored list behind them.
 
 ## Swift traps paid for once
 

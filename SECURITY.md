@@ -12,7 +12,7 @@ The latest release receives security fixes. Older versions are not supported. A 
 
 ## What Blick can access
 
-Blick connects only to Microsoft Graph and Microsoft identity endpoints, with the delegated permissions in `BlickKit/Sources/BlickKit/GraphScopes.swift` and the signed-in user's own token. It writes to the Microsoft 365 account only in response to an action the user takes. The widget, Control Center controls and App Intents make the same calls from the same device with the same token.
+Blick connects only to Microsoft Graph and Microsoft identity endpoints, with the delegated permissions in `BlickKit/Sources/BlickKit/GraphScopes.swift` and each signed-in account's own token. It writes to a Microsoft 365 account only in response to an action the user takes, and an action on an item goes through the account the item came from; an item whose account cannot be found is not acted on. The widget, Control Center controls and App Intents make the same calls from the same device with the same tokens.
 
 The Apple Watch app receives non-credential status data from the iPhone over WatchConnectivity and relays actions back to it. If Sign in on Apple Watch is turned on, the watch obtains its own token from Microsoft through a single-use code the iPhone relays; no token moves between devices.
 
@@ -20,4 +20,4 @@ With permission, and only while Bogenzeit is turned on, Blick reads approximate 
 
 ## What Blick stores
 
-The Microsoft sign-in token is in the iOS Keychain, with iCloud sync off. A snapshot of the last summary, the starred senders, a pinned presence, and the identifiers used to tell new messages from seen ones sit in an App Group container shared only with Blick's own extensions. The app's preferences hold the display settings, a custom app registration if one is entered, and the latest coordinates while Bogenzeit is on. Removing the app removes the container and the preferences. [PRIVACY.md](PRIVACY.md) describes each in full.
+Each account's Microsoft sign-in token is in the iOS Keychain, with iCloud sync off. The list of accounts (each one's address, display name and app registration), a snapshot of the last summary, and for each account its starred senders, pinned presence and the identifiers used to tell new messages from seen ones sit in an App Group container shared only with Blick's own extensions. Removing an account removes its token and its entries there. The app's preferences hold the display settings and the latest coordinates while Bogenzeit is on. Removing the app removes the container and the preferences. [PRIVACY.md](PRIVACY.md) describes each in full.

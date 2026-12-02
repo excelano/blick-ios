@@ -27,7 +27,7 @@ You will need a Mac with a version of Xcode that supports the iOS and watchOS de
 1. Sign in to the [Azure portal](https://portal.azure.com).
 2. Navigate to **Microsoft Entra ID** > **App registrations** > **New registration**.
 3. Name the registration whatever you like (for example, "Blick personal").
-4. Under **Supported account types**, choose multi-tenant if you plan to sign in with multiple M365 accounts; otherwise single-tenant.
+4. Under **Supported account types**, choose multi-tenant if you plan to add accounts from more than one tenant; otherwise single-tenant.
 5. Under **Redirect URI**, choose **Public client/native (mobile & desktop)** and enter your custom redirect URI (`msauth.<your-bundle-id>://auth`). Then add a **second** redirect URI for the widget extension: `msauth.<your-bundle-id>.CheckInWidget://auth`. The interactive widget's presence buttons run in the widget extension process, which authenticates under its own bundle ID, so Entra must have that redirect URI registered as well. If you omit it, the widget's buttons work right after sign-in but fail silently once the access token expires (roughly an hour later), because the token refresh carries the extension's redirect URI (see Common errors, AADSTS50011).
 6. Click **Register**.
 7. In the registration's sidebar, open **API permissions** > **Add a permission** > **Microsoft Graph** > **Delegated permissions**. The base set Blick requires is `User.Read`, `Mail.ReadWrite`, `Mail.Send`, `Calendars.ReadWrite`, and `MailboxSettings.ReadWrite` (the last one drives the Out-of-Office toggle). For Teams chat and presence support also add `Chat.ReadWrite`, `Chat.Create` (starting a new chat) and `Presence.ReadWrite`; the same `Presence.ReadWrite` permission drives the widget presence pills, the Control Center controls, and the Siri / Shortcuts intents.
@@ -42,6 +42,10 @@ You will need a Mac with a version of Xcode that supports the iOS and watchOS de
 3. The first launch prompts for M365 sign-in. The sign-in flow uses your Azure App Registration.
 
 For longer-lived installs, distribute via TestFlight (paid Developer account required). Publishing your fork to the App Store under your own developer account is permitted by the MIT license but is your responsibility, including reviewing the App Privacy declaration against your build's actual behavior.
+
+## Your registration in the published app
+
+Each account in Blick signs in through its own registration, so you can use your own Azure App Registration for one account without building your own copy. Create the registration as in Step 4, but register the published app's redirect URIs, `msauth.com.excelano.checkin://auth` and `msauth.com.excelano.checkin.CheckInWidget://auth`, instead of your own. Then enter its Application (client) ID, and its Directory (tenant) ID for a single-tenant registration, when you add the account: on the first sign-in screen under **Use a custom registration**, or in Settings under **Add account**.
 
 ## A note on the Apple Watch companion
 

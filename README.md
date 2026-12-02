@@ -7,7 +7,12 @@ mail, and set presence and Out of Office, and the Home Screen widget, Control
 Center controls, Siri and Shortcuts, and the watch do the quick ones without
 opening the app.
 
-It talks only to Microsoft Graph and Microsoft identity, with your own account's
+Blick holds any number of Microsoft 365 accounts, each in its own tenant, and
+shows them as one day: meetings, mail and chats from every account interleaved and
+tagged with the account they came from, with a filter that narrows the screen to
+one account. Every action goes through the account its item came from.
+
+It talks only to Microsoft Graph and Microsoft identity, with each account's own
 permissions. There is no backend, no analytics and no third-party SDK.
 
 https://excelano.com/blick/ is the product page for every platform.
@@ -26,8 +31,8 @@ Azure app registration and Apple Developer team.
 
 The app builds with Xcode from `Blick.xcodeproj`, which fetches MSAL through Swift
 Package Manager on first open. The unit tests live in the `BlickKit` package. A
-Debug build launched with `--demo` shows made-up data in place of a Microsoft 365
-account.
+Debug build launched with `--demo` shows two made-up accounts in place of
+Microsoft 365 accounts.
 
 > [!WARNING]
 > Do NOT submit Blick, or a copy of it under another name, to the App Store. Apple's

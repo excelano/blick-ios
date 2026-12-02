@@ -4,6 +4,8 @@ After downloading Blick from the App Store and trying to sign in with your work 
 
 This is not a problem with Blick or with your account. It means your employer has set Microsoft 365 to require an administrator to approve any new third-party app before it can connect to company data. Blick is an independent app rather than a Microsoft product, so it has not been pre-approved across every company's tenant. Once an administrator on your IT team approves Blick, your next sign-in will work normally and you won't see the message again.
 
+Approval is per organization. If you add accounts from several organizations to Blick, each organization's administrators decide for their own tenant, and an account whose organization has not approved Blick cannot be added while your other accounts keep working.
+
 Approval takes most administrators under five minutes. The email below is written for you to copy, paste into a new message, and send to your IT or help desk team. It explains what Blick is, what data it reads, what data it does not read, and which specific Microsoft Graph permissions need to be granted. Your administrator can choose to approve Blick for just your account or for everyone in your company.
 
 If your IT team has questions or wants to evaluate the app before approving, they can write to support@excelano.com directly.
