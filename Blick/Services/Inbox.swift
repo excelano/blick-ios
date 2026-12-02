@@ -2020,11 +2020,11 @@ final class Inbox {
     /// The recent inbox (read and unread, newest first) for the browse view,
     /// as opposed to the unread-only triage list on the summary. Transient —
     /// the caller owns the result.
-    func recentInbox(atOrBefore: Date? = nil) async throws -> [Email] {
+    func recentInbox(from boundary: GraphClient.InboxPageBoundary? = nil) async throws -> [Email] {
         #if DEBUG
-        if DemoMode.isActive { return atOrBefore == nil ? DemoData.day(for: accountID).browseEmails : [] }
+        if DemoMode.isActive { return boundary == nil ? DemoData.day(for: accountID).browseEmails : [] }
         #endif
-        return try await graphClient.recentInbox(atOrBefore: atOrBefore)
+        return try await graphClient.recentInbox(from: boundary)
     }
 
     var recentPageSize: Int { GraphClient.recentPageSize }
