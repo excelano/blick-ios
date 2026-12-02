@@ -41,14 +41,31 @@ public struct AccountsStore: Sendable {
 
     private static let key = "accounts"
 
-    public func load() -> [Account] {
-        guard let data = UserDefaults(suiteName: suite)?.data(forKey: Self.key) else { return [] }
-        return (try? JSONDecoder().decode([Account].self, from: data)) ?? []
+    public enum Contents: Equatable, Sendable {
+        case absent
+        case accounts([Account])
+        case unreadable
     }
 
-    public func save(_ accounts: [Account]) {
-        guard let data = try? JSONEncoder().encode(accounts) else { return }
-        UserDefaults(suiteName: suite)?.set(data, forKey: Self.key)
+    public func read() -> Contents {
+        guard let data = UserDefaults(suiteName: suite)?.object(forKey: Self.key) else { return .absent }
+        guard let data = data as? Data, let accounts = try? JSONDecoder().decode([Account].self, from: data) else {
+            return .unreadable
+        }
+        return .accounts(accounts)
+    }
+
+    public func load() -> [Account] {
+        guard case .accounts(let accounts) = read() else { return [] }
+        return accounts
+    }
+
+    @discardableResult
+    public func save(_ accounts: [Account]) -> Bool {
+        guard read() != .unreadable, let data = try? JSONEncoder().encode(accounts),
+              let defaults = UserDefaults(suiteName: suite) else { return false }
+        defaults.set(data, forKey: Self.key)
+        return true
     }
 }
 

@@ -19,7 +19,12 @@ final class AccountSession {
         self.account = account
         self.msalApp = msalApp
         self.isHeldElsewhere = isHeldElsewhere
-        needsSignIn = (try? msalApp.account(forIdentifier: account.homeAccountID)) == nil
+        needsSignIn = false
+        do {
+            needsSignIn = try Self.cachedAccount(account.homeAccountID, in: msalApp) == nil
+        } catch {
+            logger.error("MSAL account lookup failed: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     #if DEBUG
@@ -36,12 +41,16 @@ final class AccountSession {
     }
 
     private var msalAccount: MSALAccount? {
-        try? msalApp?.account(forIdentifier: account.homeAccountID)
+        msalApp.flatMap { try? Self.cachedAccount(account.homeAccountID, in: $0) }
+    }
+
+    private static func cachedAccount(_ homeAccountID: String, in app: MSALPublicClientApplication) throws -> MSALAccount? {
+        try app.allAccounts().first { $0.homeAccountId?.identifier == homeAccountID }
     }
 
     func accessToken(enableTeams: Bool) async throws -> String {
         guard let msalApp else { throw AuthError.signInRequired }
-        guard let msalAccount else {
+        guard let msalAccount = try Self.cachedAccount(account.homeAccountID, in: msalApp) else {
             needsSignIn = true
             throw AuthError.signInRequired
         }
@@ -153,6 +162,7 @@ enum AuthError: LocalizedError {
     case adminConsentRequired(code: String?)
     case wrongAccount(address: String)
     case alreadyAdded
+    case accountsUnreadable
     #if DEBUG
     case demoMode
     #endif
@@ -182,6 +192,8 @@ enum AuthError: LocalizedError {
             return "That sign-in was for a different account. Sign in as \(address)."
         case .alreadyAdded:
             return "That account is already added."
+        case .accountsUnreadable:
+            return "Blick couldn't read its saved accounts, so it added nothing. Unlock your iPhone and try again."
         #if DEBUG
         case .demoMode:
             return "Demo mode doesn't add accounts."

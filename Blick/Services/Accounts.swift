@@ -4,6 +4,7 @@
 import Foundation
 import MSAL
 import os
+import UIKit
 import BlickGraph
 import BlickKit
 
@@ -26,24 +27,47 @@ final class Accounts {
         if DemoMode.isActive { return demo() }
         #endif
         let loaded = Accounts()
-        let legacyClientID = Constants.effectiveClientID
-        let legacyAuthority = Constants.effectiveAuthority
-        SingleAccountUpgrade.run(existing: {
-            loaded.cachedAccount(clientID: legacyClientID, authority: legacyAuthority)
-        })
-        loaded.accounts = loaded.store.load()
-        for account in loaded.accounts {
-            loaded.openSession(for: account)
+        loaded.loadStored()
+        return loaded
+    }
+
+    func reloadIfEmpty() {
+        #if DEBUG
+        if isDemo { return }
+        #endif
+        guard accounts.isEmpty else { return }
+        loadStored()
+    }
+
+    private func loadStored() {
+        if UIApplication.shared.isProtectedDataAvailable {
+            let legacyClientID = Constants.effectiveClientID
+            let legacyAuthority = Constants.effectiveAuthority
+            SingleAccountUpgrade.run(existing: {
+                cachedAccount(clientID: legacyClientID, authority: legacyAuthority)
+            })
         }
-        if let first = loaded.accounts.first {
-            let knownAccountIDs = Set(loaded.accounts.map(\.id))
+        adopt(store.load())
+        if let first = accounts.first {
+            let knownAccountIDs = Set(accounts.map(\.id))
             Task { @MainActor in
                 await EmailReminders.adoptLegacy(accountID: first.id)
                 await MeetingNotifications.clearLegacy(knownAccountIDs: knownAccountIDs)
                 await MessageNotifications.clearLegacy(knownAccountIDs: knownAccountIDs)
             }
         }
-        return loaded
+    }
+
+    private func adopt(_ stored: [Account]) {
+        guard stored != accounts else { return }
+        let ids = Set(stored.map(\.id))
+        for id in sessions.keys where !ids.contains(id) {
+            sessions[id] = nil
+        }
+        for account in stored where sessions[account.id] == nil {
+            openSession(for: account)
+        }
+        accounts = stored
     }
 
     #if DEBUG
@@ -70,6 +94,12 @@ final class Accounts {
             throw AuthError.notAuthenticated
         }
 
+        switch store.read() {
+        case .accounts(let stored): adopt(stored)
+        case .absent: break
+        case .unreadable: throw AuthError.accountsUnreadable
+        }
+
         if let existing = accounts.first(where: { $0.homeAccountID == homeAccountID }) {
             if existing.clientID != clientID {
                 removeQuietly(result.account, from: app)
@@ -91,11 +121,12 @@ final class Accounts {
             clientID: clientID,
             authority: authority,
             homeAccountID: homeAccountID,
-            address: me.mail ?? me.userPrincipalName ?? "",
+            address: [me.mail, me.userPrincipalName, result.account.username]
+                .compactMap { $0 }.first { !$0.isEmpty } ?? "",
             displayName: me.displayName ?? ""
         )
+        guard store.save(accounts + [account]) else { throw AuthError.accountsUnreadable }
         accounts.append(account)
-        store.save(accounts)
         UserDefaults.standard.removeObject(forKey: AppStorageKey.customClientID)
         UserDefaults.standard.removeObject(forKey: AppStorageKey.customTenantID)
         openSession(for: account)

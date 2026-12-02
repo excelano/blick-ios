@@ -53,6 +53,36 @@ struct AccountTests {
         #expect(store.load() == [b, a])
     }
 
+    @Test func storeTellsAbsentFromUnreadable() {
+        let suite = "test.\(UUID())"
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let store = AccountsStore(suite: suite)
+        #expect(store.read() == .absent)
+        UserDefaults(suiteName: suite)!.set(Data("not json".utf8), forKey: "accounts")
+        #expect(store.read() == .unreadable)
+        #expect(store.load() == [])
+    }
+
+    @Test func storeNeverSavesOverAnUnreadableList() {
+        let suite = "test.\(UUID())"
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let store = AccountsStore(suite: suite)
+        let garbage = Data("not json".utf8)
+        UserDefaults(suiteName: suite)!.set(garbage, forKey: "accounts")
+        #expect(!store.save([account()]))
+        #expect(UserDefaults(suiteName: suite)!.data(forKey: "accounts") == garbage)
+    }
+
+    @Test func storeSavesOverAReadableList() {
+        let suite = "test.\(UUID())"
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let store = AccountsStore(suite: suite)
+        let a = account(id: "1"), b = account(id: "2", address: "x@fabrikam.com")
+        #expect(store.save([a]))
+        #expect(store.save([a, b]))
+        #expect(store.read() == .accounts([a, b]))
+    }
+
     @Test func blankRegistrationFieldsMeanPublished() {
         #expect(AccountRegistration.clientID("  ") == PublishedConfig.clientID)
         #expect(AccountRegistration.clientID(" abc \n") == "abc")

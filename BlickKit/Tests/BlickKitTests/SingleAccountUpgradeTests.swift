@@ -94,4 +94,36 @@ struct SingleAccountUpgradeTests {
         #expect(AccountsStore(suite: suite).load() == [account])
         #expect(defaults.string(forKey: AccountKeys.key("starredSenders", account: "a1")) == "legacy-starredSenders")
     }
+
+    @Test func unreadableListIsLeftAlone() {
+        defer { tearDown() }
+        seedLegacyKeys()
+        let garbage = Data("not json".utf8)
+        defaults.set(garbage, forKey: "accounts")
+        var called = false
+        let created = SingleAccountUpgrade.run(existing: { called = true; return account }, suite: suite, standard: standard)
+        #expect(created == nil)
+        #expect(!called)
+        #expect(defaults.data(forKey: "accounts") == garbage)
+        for key in AccountKeys.accountScopedKeys {
+            #expect(defaults.string(forKey: key) == "legacy-\(key)")
+        }
+        #expect(standard.string(forKey: "customClientID") == "custom-client")
+    }
+
+    @Test func removesTheWidgetRegistrationOnceAnAccountExists() {
+        defer { tearDown() }
+        defaults.set("custom-client", forKey: BlickSnapshot.effectiveClientIDKey)
+        defaults.set("https://login.microsoftonline.com/t1", forKey: BlickSnapshot.effectiveAuthorityKey)
+        _ = SingleAccountUpgrade.run(existing: { account }, suite: suite, standard: standard)
+        #expect(defaults.object(forKey: BlickSnapshot.effectiveClientIDKey) == nil)
+        #expect(defaults.object(forKey: BlickSnapshot.effectiveAuthorityKey) == nil)
+    }
+
+    @Test func keepsTheWidgetRegistrationWithoutAnAccount() {
+        defer { tearDown() }
+        defaults.set("custom-client", forKey: BlickSnapshot.effectiveClientIDKey)
+        _ = SingleAccountUpgrade.run(existing: { nil }, suite: suite, standard: standard)
+        #expect(defaults.string(forKey: BlickSnapshot.effectiveClientIDKey) == "custom-client")
+    }
 }

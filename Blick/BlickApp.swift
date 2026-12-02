@@ -98,6 +98,7 @@ struct BlickApp: App {
             if newPhase == .background {
                 scheduleNextBackgroundRefresh()
             } else if newPhase == .active {
+                workday.accounts.reloadIfEmpty()
                 SolarPlace.shared.refresh()
             }
         }
