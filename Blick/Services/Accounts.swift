@@ -100,7 +100,9 @@ final class Accounts {
         }
 
         if let existing = accounts.first(where: { $0.homeAccountID == homeAccountID }) {
-            if existing.clientID != clientID {
+            if existing.clientID == clientID {
+                sessions[existing.id]?.noteSignedIn()
+            } else {
                 removeQuietly(result.account, from: app)
             }
             throw AuthError.alreadyAdded

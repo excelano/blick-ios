@@ -86,6 +86,10 @@ final class AccountSession {
         needsSignIn = false
     }
 
+    func noteSignedIn() {
+        needsSignIn = false
+    }
+
     func remove() {
         guard let msalAccount else { return }
         remove(msalAccount)
