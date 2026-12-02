@@ -2,28 +2,26 @@
 # against the release being cut, so notes left from last time stop the release
 # rather than reaching the listing.
 
-version = "1.9.7"
+version = "1.10.0"
 
 [locales."en-us"]
 whats-new = """
-Blick has a new app icon.
+Blick now holds several Microsoft 365 accounts. If you work for more than \
+one organization, add each account in Settings, under Accounts, with its own \
+sign-in. Blick shows them as one workday: meetings, unread mail and chats from \
+every account side by side, each tagged with its account, and a filter at the \
+top narrows the view to one account. Replies, RSVPs and other actions go \
+through the account the item came from, and a meeting in one account that \
+overlaps one in another shows as a conflict.
 
-Attach photos and files to an email you write, reply to or forward, and ask \
-Blick to remind you to come back to an email later, with a notification at \
-the time you pick.
+Setting your presence or Out of Office sets it on every account, from the \
+app, the widget, Control Center, Shortcuts and Apple Watch. When the accounts \
+differ, Blick shows Mixed and lists each one. Notifications come from every \
+account and name the account they belong to. When one account's sign-in \
+expires, Blick asks you to sign that account in again and keeps the others \
+running.
 
-Schedule a meeting with a Teams link from Blick. Once you add attendees, \
-Blick shows who is free and can find a time that suits everyone.
-
-The full email and chat lists can show only your starred senders, and Show \
-older at the end of each list reaches further back. Settings can put mail \
-and chats in one list, send a morning brief with your first meeting and \
-unread counts, and set you Offline in Teams outside your Outlook working \
-hours. A Focus can now set your Teams presence: add the Blick filter to it \
-in iOS Settings.
-
-Apple Watch complications stay current while the watch app is closed, and an \
-email you delete just after opening it no longer comes back to the list.
+With one account, Blick works as before.
 
 As always, Blick talks only to Microsoft. No backend, no analytics, no \
 third-party SDKs.
