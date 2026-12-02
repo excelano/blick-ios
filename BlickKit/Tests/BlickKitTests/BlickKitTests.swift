@@ -206,3 +206,29 @@ struct SolarClockTests {
         #expect(meetingCountdown(now.addingTimeInterval(600), referenceDate: now, clock: nil) == "in 10 min")
     }
 }
+
+struct MixedPresenceSpeechTests {
+    private func account(_ label: String, _ presence: Presence, outOfOffice: Bool = false) -> AccountPresence {
+        AccountPresence(account: label, label: label, presence: presence, isOutOfOffice: outOfOffice)
+    }
+
+    @Test func mixedPresenceSpeech() {
+        let mixed = PresenceAgreement.mixed([account("contoso", .available), account("fabrikam", .busy)])
+        #expect(StatusSpeech.presence(mixed) == "Your status is mixed: contoso is Available, fabrikam is Busy.")
+    }
+
+    @Test func mixedPresenceSpeaksOutOfOfficeLikeASingleAccount() {
+        let mixed = PresenceAgreement.mixed([
+            account("contoso", .busy, outOfOffice: true),
+            account("fabrikam", .unknown, outOfOffice: true),
+            account("northwind", .available),
+        ])
+        #expect(StatusSpeech.presence(mixed)
+            == "Your status is mixed: contoso is out of office and showing as Busy, fabrikam is out of office, northwind is Available.")
+    }
+
+    @Test func agreedPresenceSpeaksAsASingleAccount() {
+        #expect(StatusSpeech.presence(.agreed(.busy, isOutOfOffice: true))
+            == StatusSpeech.currentPresence(.busy, isOutOfOffice: true))
+    }
+}

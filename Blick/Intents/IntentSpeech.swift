@@ -38,8 +38,8 @@ enum IntentSpeech {
         StatusSpeech.unreadMessages(emails: emails, chats: chats)
     }
 
-    static func currentPresence(_ presence: Presence, isOutOfOffice: Bool) -> String {
-        StatusSpeech.currentPresence(presence, isOutOfOffice: isOutOfOffice)
+    static func presence(_ agreement: PresenceAgreement?) -> String {
+        agreement.map(StatusSpeech.presence) ?? StatusSpeech.currentPresence(.unknown, isOutOfOffice: false)
     }
 
     static func unreadSenders(chatSenders: [String], chatCount: Int,

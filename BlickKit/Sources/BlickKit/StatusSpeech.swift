@@ -87,6 +87,26 @@ public enum StatusSpeech {
             : "You're showing as \(presence.displayName)."
     }
 
+    /// The current-presence sentence across accounts: the single-account
+    /// wording when they agree, one clause per account when they differ.
+    public static func presence(_ agreement: PresenceAgreement) -> String {
+        switch agreement {
+        case .agreed(let presence, let isOutOfOffice):
+            return currentPresence(presence, isOutOfOffice: isOutOfOffice)
+        case .mixed(let accounts):
+            return "Your status is mixed: \(accounts.map(accountClause).joined(separator: ", "))."
+        }
+    }
+
+    private static func accountClause(_ account: AccountPresence) -> String {
+        guard account.isOutOfOffice else {
+            return "\(account.label) is \(account.presence.displayName)"
+        }
+        return account.presence == .unknown
+            ? "\(account.label) is out of office"
+            : "\(account.label) is out of office and showing as \(account.presence.displayName)"
+    }
+
     /// Confirmation spoken after setting a presence (or resetting to auto).
     public static func setPresenceConfirmation(_ presence: Presence) -> String {
         presence == .unknown

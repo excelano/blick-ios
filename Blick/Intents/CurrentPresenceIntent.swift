@@ -27,7 +27,7 @@ struct CurrentPresenceIntent: AppIntent {
 
         let totals = workday.totals
         let presence = totals.currentPresence
-        let statement = IntentSpeech.currentPresence(presence, isOutOfOffice: totals.isOutOfOffice)
+        let statement = IntentSpeech.presence(totals.presence)
 
         // After reporting, offer a one-tap flip: anything but Available flips to
         // Available; Available flips to Do Not Disturb.
