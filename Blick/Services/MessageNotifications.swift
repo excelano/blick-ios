@@ -18,30 +18,37 @@ import os
 /// identifiers so Notification Center stacks them as two groups.
 @MainActor
 final class MessageNotifications {
-    private let identifierPrefix = "blick.message."
+    let accountPrefix: String
+    private let accountID: String
     private let logger = Logger(subsystem: "com.excelano.checkin", category: "notifications")
 
-    func post(emails: [Email], chats: [ChatMessage]) async {
+    init(accountID: String) {
+        self.accountID = accountID
+        accountPrefix = "blick.message.\(accountID)."
+    }
+
+    func post(emails: [Email], chats: [ChatMessage], label: String?) async {
         guard await NotificationAuthorization.isGranted() else { return }
         let center = UNUserNotificationCenter.current()
         for email in emails {
             let content = UNMutableNotificationContent()
-            content.title = email.from
+            content.title = email.from.prefixed(byLabel: label)
             content.subtitle = email.subject
             content.body = email.preview
             content.sound = .default
             content.threadIdentifier = "blick.mail"
-            content.userInfo = email.notificationUserInfo
+            content.userInfo = email.notificationUserInfo(account: accountID)
             await add(content, id: "mail." + email.id, to: center)
         }
         for chat in chats {
             guard let key = Self.key(for: chat) else { continue }
             let content = UNMutableNotificationContent()
-            content.title = chat.from
+            content.title = chat.from.prefixed(byLabel: label)
             if !chat.topic.isEmpty { content.subtitle = chat.topic }
             content.body = chat.preview
             content.sound = .default
             content.threadIdentifier = "blick.chat"
+            content.userInfo["account"] = accountID
             if let chatId = chat.chatId { content.userInfo["chatId"] = chatId }
             await add(content, id: "chat." + key, to: center)
         }
@@ -57,7 +64,7 @@ final class MessageNotifications {
     }
 
     private func add(_ content: UNMutableNotificationContent, id: String, to center: UNUserNotificationCenter) async {
-        let request = UNNotificationRequest(identifier: identifierPrefix + id, content: content, trigger: nil)
+        let request = UNNotificationRequest(identifier: accountPrefix + id, content: content, trigger: nil)
         do {
             try await center.add(request)
         } catch {

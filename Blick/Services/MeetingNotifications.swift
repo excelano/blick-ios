@@ -14,7 +14,7 @@ import os
 /// meeting list is the source of truth.
 @MainActor
 final class MeetingNotifications {
-    private let identifierPrefix = "blick.meeting."
+    let accountPrefix: String
 
     /// Prefixes earlier builds scheduled under. A pending notification lives
     /// in iOS's store, not in the app, so a build that renames its prefix can
@@ -23,19 +23,25 @@ final class MeetingNotifications {
     /// every meeting already scheduled fired twice: once from the stale
     /// `checkin.meeting.` request and once from its `blick.meeting.`
     /// replacement. `clearAll` sweeps every prefix the app has ever used.
-    /// Add to this list rather than editing `identifierPrefix` in place.
+    /// Add to this list rather than editing `accountPrefix` in place.
     private let legacyIdentifierPrefixes = ["checkin.meeting."]
 
     private var allIdentifierPrefixes: [String] {
-        [identifierPrefix] + legacyIdentifierPrefixes
+        [accountPrefix] + legacyIdentifierPrefixes
     }
+    private let accountID: String
     private let logger = Logger(subsystem: "com.excelano.checkin", category: "notifications")
+
+    init(accountID: String) {
+        self.accountID = accountID
+        accountPrefix = "blick.meeting.\(accountID)."
+    }
 
     /// Clear any of our pending alerts and re-add one 60 seconds before
     /// each meeting's start. Silently no-ops if the user hasn't granted
     /// alert authorization — the caller (Inbox) gates this on the
     /// `meetingNotifications` AppStorage flag, not on auth state.
-    func scheduleAll(_ meetings: [Meeting]) async {
+    func scheduleAll(_ meetings: [Meeting], label: String?) async {
         let center = UNUserNotificationCenter.current()
         guard await NotificationAuthorization.isGranted() else {
             await clearAll()
@@ -49,9 +55,10 @@ final class MeetingNotifications {
             if fireDate <= now { continue }
 
             let content = UNMutableNotificationContent()
-            content.title = meeting.subject
+            content.title = meeting.subject.prefixed(byLabel: label)
             content.body = "Starts in 1 minute"
             content.sound = .default
+            content.userInfo["account"] = accountID
             if let joinUrl = meeting.joinUrl {
                 content.userInfo["joinUrl"] = joinUrl
             }
@@ -62,7 +69,7 @@ final class MeetingNotifications {
             )
             let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
             let request = UNNotificationRequest(
-                identifier: identifierPrefix + meeting.id,
+                identifier: accountPrefix + meeting.id,
                 content: content,
                 trigger: trigger
             )

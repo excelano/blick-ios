@@ -9,14 +9,15 @@ import Observation
 final class NotificationRouter {
     static let shared = NotificationRouter()
 
-    var emailToOpen: Email?
+    var emailToOpen: (email: Email, account: String?)?
 
     private init() {}
 }
 
 extension Email {
-    var notificationUserInfo: [String: Any] {
+    func notificationUserInfo(account: String) -> [String: Any] {
         [
+            "account": account,
             "emailId": id,
             "emailSubject": subject,
             "emailFrom": from,
@@ -34,5 +35,12 @@ extension Email {
                   fromAddress: info["emailFromAddress"] as? String ?? "",
                   preview: info["emailPreview"] as? String ?? "",
                   received: Date(timeIntervalSince1970: info["emailReceived"] as? TimeInterval ?? 0))
+    }
+}
+
+extension String {
+    func prefixed(byLabel label: String?) -> String {
+        guard let label else { return self }
+        return "\(label): \(self)"
     }
 }

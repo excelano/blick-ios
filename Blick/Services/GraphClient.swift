@@ -207,6 +207,10 @@ final class GraphClient {
         try await core.setSessionPresence(sessionId: sessionId, presence: presence)
     }
 
+    func clearSessionPresence(sessionId: String) async throws {
+        try await core.clearSessionPresence(sessionId: sessionId)
+    }
+
     /// Whether Out-of-Office (Outlook automatic replies) is currently on.
     func fetchOutOfOfficeEnabled() async throws -> Bool {
         try await core.fetchAutomaticRepliesEnabled()

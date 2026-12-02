@@ -7,21 +7,27 @@ import os
 
 @MainActor
 final class EmailReminders {
-    private let identifierPrefix = "blick.reminder."
+    let accountPrefix: String
+    private let accountID: String
     private let logger = Logger(subsystem: "com.excelano.checkin", category: "notifications")
 
-    func schedule(_ email: Email, at date: Date) async -> Bool {
+    init(accountID: String) {
+        self.accountID = accountID
+        accountPrefix = "blick.reminder.\(accountID)."
+    }
+
+    func schedule(_ email: Email, at date: Date, label: String?) async -> Bool {
         guard await NotificationAuthorization.request() else { return false }
         let content = UNMutableNotificationContent()
-        content.title = email.from
+        content.title = email.from.prefixed(byLabel: label)
         content.subtitle = email.subject
         content.body = email.preview
         content.sound = .default
         content.threadIdentifier = "blick.reminder"
-        content.userInfo = email.notificationUserInfo
+        content.userInfo = email.notificationUserInfo(account: accountID)
         let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
         let request = UNNotificationRequest(
-            identifier: identifierPrefix + email.id,
+            identifier: accountPrefix + email.id,
             content: content,
             trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
         )
@@ -35,16 +41,16 @@ final class EmailReminders {
     }
 
     func cancel(emailId: String) {
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifierPrefix + emailId])
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [accountPrefix + emailId])
     }
 
     func pending() async -> [String: Date] {
         let requests = await UNUserNotificationCenter.current().pendingNotificationRequests()
         var dates: [String: Date] = [:]
-        for request in requests where request.identifier.hasPrefix(identifierPrefix) {
+        for request in requests where request.identifier.hasPrefix(accountPrefix) {
             guard let trigger = request.trigger as? UNCalendarNotificationTrigger,
                   let date = trigger.nextTriggerDate() else { continue }
-            dates[String(request.identifier.dropFirst(identifierPrefix.count))] = date
+            dates[String(request.identifier.dropFirst(accountPrefix.count))] = date
         }
         return dates
     }

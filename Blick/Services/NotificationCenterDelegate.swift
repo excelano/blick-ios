@@ -25,9 +25,10 @@ final class NotificationCenterDelegate: NSObject, UNUserNotificationCenterDelega
         let userInfo = response.notification.request.content.userInfo
         let joinUrl = userInfo["joinUrl"] as? String
         let email = Email(notificationUserInfo: userInfo)
+        let account = userInfo["account"] as? String
         Task { @MainActor in
             if let email {
-                NotificationRouter.shared.emailToOpen = email
+                NotificationRouter.shared.emailToOpen = (email, account)
             } else {
                 await openMeeting(joinUrlString: joinUrl)
             }

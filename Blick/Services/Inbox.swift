@@ -118,6 +118,7 @@ final class Inbox {
     /// that calls `Inbox.performUndo`.
     struct UndoableBulkAction {
         let summary: String
+        let registeredAt = Date()
         let undo: @MainActor () async -> Void
     }
 
@@ -135,28 +136,27 @@ final class Inbox {
         enum Kind { case error, info }
         let text: String
         let kind: Kind
+        let shownAt = Date()
     }
 
     // MARK: - Dependencies, collaborators, and caps
 
     private let graphClient: GraphClient
 
-    private let authService: AuthService
+    private let session: AccountSession
+
+    let accountID: String
 
     private let teamsEnabled: Bool
 
-    /// Watch-side relay. Set by `BlickApp.init` after Inbox is built;
-    /// nil in unit tests and any future host that doesn't pair with a
-    /// watch. `publishStatusSnapshot()` pushes on every refresh; the
-    /// intent-driven action paths push the patched snapshot after
-    /// `BlickSnapshot.patchAndReload(...)` updates the App Group.
-    @ObservationIgnored var phoneConnectivity: PhoneConnectivity?
+    @ObservationIgnored var notificationLabel: String?
 
-    private let meetingNotifications = MeetingNotifications()
-    private let messageNotifications = MessageNotifications()
-    private let emailReminders = EmailReminders()
-    private let dailyBriefNotification = DailyBriefNotification()
-    private let newMessageTracker = NewMessageTracker()
+    @ObservationIgnored var onChange: (() -> Void)?
+
+    private let meetingNotifications: MeetingNotifications
+    private let messageNotifications: MessageNotifications
+    private let emailReminders: EmailReminders
+    private let newMessageTracker: NewMessageTracker
 
     /// Whether the app is in front of the user right now. The app wires this
     /// to `UIApplication.applicationState` so it reads live state rather than
@@ -171,16 +171,14 @@ final class Inbox {
     /// with the widget through the App Group. Gates the heartbeat (paused while
     /// the user is pinned Offline) and outlives the process so a background
     /// refresh after relaunch honors a still-current pin.
-    private let preferredStore = PreferredPresenceStore()
-    private let automaticStore = AutomaticPresenceStore()
+    private let preferredStore: PreferredPresenceStore
+    private let automaticStore: AutomaticPresenceStore
 
     @ObservationIgnored private let logger = Logger(subsystem: "com.excelano.checkin", category: "inbox")
 
     private var didFetchUserID = false
 
     private var lastRefreshedAt: Date?
-
-    private var didRequestBadgeAuthorization = false
 
     @ObservationIgnored private var undoExpiryTask: Task<Void, Never>?
 
@@ -226,10 +224,19 @@ final class Inbox {
 
     // MARK: - Init and lifecycle
 
-    init(graphClient: GraphClient, authService: AuthService, teamsEnabled: Bool) {
+    init(session: AccountSession, graphClient: GraphClient, teamsEnabled: Bool) {
+        let accountID = session.account.id
+        self.session = session
+        self.accountID = accountID
         self.graphClient = graphClient
-        self.authService = authService
         self.teamsEnabled = teamsEnabled
+        meetingNotifications = MeetingNotifications(accountID: accountID)
+        messageNotifications = MessageNotifications(accountID: accountID)
+        emailReminders = EmailReminders(accountID: accountID)
+        newMessageTracker = NewMessageTracker(account: accountID)
+        preferredStore = PreferredPresenceStore(account: accountID)
+        automaticStore = AutomaticPresenceStore(account: accountID)
+        starredStore = StarredSenderStore(account: accountID)
         self.showingAllEmails = UserDefaults.standard.bool(forKey: AppStorageKey.showingAllEmails)
         reloadStarredSenders()
         Task { await reloadReminders() }
@@ -261,6 +268,26 @@ final class Inbox {
         graphClient.clearUser()
     }
 
+    func close() async {
+        undoExpiryTask?.cancel()
+        transientMessageExpiryTask?.cancel()
+        if teamsEnabled, (try? await session.accessToken(enableTeams: teamsEnabled)) != nil {
+            try? await graphClient.clearSessionPresence(sessionId: presenceSessionId)
+        }
+        let prefixes = [meetingNotifications.accountPrefix, messageNotifications.accountPrefix, emailReminders.accountPrefix]
+        let isOurs: (String) -> Bool = { id in prefixes.contains { id.hasPrefix($0) } }
+        let center = UNUserNotificationCenter.current()
+        let pending = await center.pendingNotificationRequests().map(\.identifier)
+        let delivered = await center.deliveredNotifications().map(\.request.identifier)
+        center.removePendingNotificationRequests(withIdentifiers: pending.filter(isOurs))
+        center.removeDeliveredNotifications(withIdentifiers: delivered.filter(isOurs))
+        reminders = [:]
+        let defaults = UserDefaults(suiteName: BlickSnapshot.appGroupIdentifier)
+        for key in AccountKeys.accountScopedKeys {
+            defaults?.removeObject(forKey: AccountKeys.key(key, account: accountID))
+        }
+    }
+
     #if DEBUG
     /// Seed the summary, presence, status message, and today's meetings with the
     /// sample data, then publish the matching App Group snapshot so the widget
@@ -273,11 +300,11 @@ final class Inbox {
         isOutOfOffice = DemoData.isOutOfOffice
         loadTodayMeetings(next: DemoData.nextMeeting, laterToday: DemoData.laterMeetings)
         lastRefreshFailed = false
-        publishStatusSnapshot()
+        onChange?()
     }
     #endif
 
-    // MARK: - Refresh, snapshot publishing, and badge
+    // MARK: - Refresh and snapshot
 
     /// `fetchAllEmails` lifts the email fetch to the full unread set for
     /// this refresh only, without touching the persisted "show all"
@@ -330,11 +357,9 @@ final class Inbox {
         lastRefreshFailed = anyFailed || meetingsResult.failed || emailsResult.failed || chatsFailed
         await nudgeNewMessages(emails: emailsResult.failed ? nil : emailsResult.emails,
                                chats: chatsFailed ? nil : chats)
-        await updateAppBadge()
         await rescheduleMeetingNotificationsIfEnabled()
         await reloadReminders()
-        await rescheduleDailyBrief()
-        publishStatusSnapshot()
+        onChange?()
     }
 
     /// Headless-intent preamble: acquire a token silently, then refresh.
@@ -342,7 +367,7 @@ final class Inbox {
     /// authenticate and reload before reading the summary. `fetchAllEmails`
     /// forces the full unread set (needed for the from-sender count).
     func refreshForIntent(fetchAllEmails: Bool = false) async throws {
-        _ = try await authService.acquireTokenSilentlyNoInteraction(enableTeams: Constants.teamsEnabled)
+        _ = try await session.accessToken(enableTeams: teamsEnabled)
         await refresh(fetchAllEmails: fetchAllEmails)
     }
 
@@ -399,19 +424,8 @@ final class Inbox {
         if result.failed { lastRefreshFailed = true }
     }
 
-    func publishSolarClock(_ clock: SolarClock?) {
-        guard clock != SolarClock.load() else { return }
-        SolarClock.save(clock)
-        BlickSnapshot.reloadStatusSurfaces()
-        phoneConnectivity?.pushFromAppGroup()
-    }
-
-    /// Serialize the current summary into the App Group container the
-    /// widget and Control Center controls read from, then nudge them to
-    /// reload. The write + reload together are what make a refresh
-    /// visible on those surfaces.
-    private func publishStatusSnapshot() {
-        guard let summary else { return }
+    func snapshotPart() -> BlickSnapshot? {
+        guard let summary else { return nil }
         let next = nextMeeting
         let laterSnapshot = laterToday.map {
             SnapshotMeeting(
@@ -447,7 +461,7 @@ final class Inbox {
                 isRead: chat.isRead
             )
         }
-        let snapshot = BlickSnapshot(
+        return BlickSnapshot(
             updatedAt: Date(),
             nextMeetingSubject: next?.subject,
             nextMeetingStart: next?.start,
@@ -462,30 +476,6 @@ final class Inbox {
             topEmails: Array(topEmails),
             topChats: topChats
         )
-        if !snapshot.saveToAppGroup() {
-            logger.error("publishStatusSnapshot: couldn't encode or open App Group defaults")
-            return
-        }
-        BlickSnapshot.reloadStatusSurfaces()
-        phoneConnectivity?.push(snapshot)
-    }
-
-    /// Sets the iOS app-icon badge to `unread emails + unread chats`. The
-    /// first call requests notification permission (badge-only). Silent
-    /// no-op if denied. Meetings are intentionally excluded — they're
-    /// scheduled, not items to triage.
-    private func updateAppBadge() async {
-        guard let s = summary else { return }
-        let count = s.totalUnreadEmails + s.chats.count
-        let center = UNUserNotificationCenter.current()
-        if !didRequestBadgeAuthorization {
-            didRequestBadgeAuthorization = true
-            let settings = await center.notificationSettings()
-            if settings.authorizationStatus == .notDetermined {
-                _ = try? await center.requestAuthorization(options: [.badge])
-            }
-        }
-        try? await center.setBadgeCount(count)
     }
 
     // MARK: - Counts and identity accessors
@@ -981,7 +971,7 @@ final class Inbox {
         var meetings: [Meeting] = []
         if let m = nextMeeting { meetings.append(m) }
         meetings.append(contentsOf: laterToday)
-        await meetingNotifications.scheduleAll(meetings)
+        await meetingNotifications.scheduleAll(meetings, label: notificationLabel)
     }
 
     /// Settings-toggle entry point. Requests notification authorization
@@ -1000,41 +990,6 @@ final class Inbox {
     /// the setting off.
     func disableMeetingNotifications() async {
         await meetingNotifications.clearAll()
-    }
-
-    // MARK: - Daily brief
-
-    nonisolated static let defaultDailyBriefMinute = 7 * 60 + 30
-
-    func rescheduleDailyBrief() async {
-        let defaults = UserDefaults.standard
-        dailyBriefNotification.clear()
-        guard defaults.bool(forKey: AppStorageKey.dailyBrief), let summary else { return }
-        let minute = defaults.object(forKey: AppStorageKey.dailyBriefMinute) as? Int ?? Self.defaultDailyBriefMinute
-        let weekdaysOnly = defaults.object(forKey: AppStorageKey.dailyBriefWeekdaysOnly) as? Bool ?? true
-        let calendar = Calendar.current
-        guard let fire = DailyBrief.nextFireDate(after: .now, minuteOfDay: minute, weekdaysOnly: weekdaysOnly),
-              let dayEnd = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: fire)) else { return }
-        let meetings: [Meeting]
-        do {
-            meetings = try await graphClient.eventsInRange(start: fire, end: dayEnd)
-        } catch {
-            logger.error("daily brief meetings failed: \(error.localizedDescription, privacy: .public)")
-            return
-        }
-        let brief = DailyBrief.compose(
-            meetings: meetings.filter { $0.start >= fire }.map { .init(subject: $0.subject, start: $0.start) },
-            unreadEmails: summary.totalUnreadEmails,
-            unreadChats: summary.chats.count,
-            timeStyle: { $0.formatted(date: .omitted, time: .shortened) }
-        )
-        await dailyBriefNotification.schedule(brief, at: fire)
-    }
-
-    func enableDailyBrief() async -> Bool {
-        let granted = await NotificationAuthorization.request()
-        if granted { await rescheduleDailyBrief() }
-        return granted
     }
 
     // MARK: - New-message nudge
@@ -1063,7 +1018,7 @@ final class Inbox {
             return newChatKeys.contains(key) && qualifies(chatScope, starred: isStarredName(chat.from))
         }
         guard !newEmails.isEmpty || !newChats.isEmpty else { return }
-        await messageNotifications.post(emails: newEmails, chats: newChats)
+        await messageNotifications.post(emails: newEmails, chats: newChats, label: notificationLabel)
     }
 
     private func qualifies(_ scope: NudgeScope, starred: Bool) -> Bool {
@@ -1086,10 +1041,9 @@ final class Inbox {
     /// sessionId for `/me/presence/setPresence`. Microsoft constrains
     /// delegated-permission callers to set sessionId equal to the
     /// calling app's Azure AD client ID — a random GUID is silently
-    /// rejected. We use the effective client ID (custom registration
-    /// override if set, otherwise the published one).
+    /// rejected, so it is this account's registration client ID.
     private var presenceSessionId: String {
-        Constants.effectiveClientID
+        session.account.clientID
     }
 
     /// Re-up Blick's presence session as a pure "I'm here" heartbeat
@@ -1218,8 +1172,8 @@ final class Inbox {
             automaticStore.setAutomaticExpiry(nil)
             await setPresence(.unknown)
         }
-        BlickSnapshot.patchAndReload(presence: currentPresence, isOutOfOffice: isOutOfOffice)
-        phoneConnectivity?.pushFromAppGroup()
+        BlickSnapshot.patchAndReload(account: accountID, presence: currentPresence, isOutOfOffice: isOutOfOffice)
+        onChange?()
     }
 
     private func adoptActiveFocusFilter() async {
@@ -1233,7 +1187,7 @@ final class Inbox {
     func applyFocusPresence(_ presence: Presence?) async throws {
         automaticStore.setFocusPresence(presence)
         guard teamsEnabled else { return }
-        _ = try await authService.acquireTokenSilentlyNoInteraction(enableTeams: teamsEnabled)
+        _ = try await session.accessToken(enableTeams: teamsEnabled)
         isOutOfOffice = await fetchOutOfOffice()
         await reconcileAutomaticPresence()
     }
@@ -1299,7 +1253,7 @@ final class Inbox {
         } else {
             removed = nil
         }
-        defer { Task { await updateAppBadge() } }
+        defer { onChange?() }
         do {
             try await graphClient.markEmailRead(id: emailId)
         } catch {
@@ -1327,7 +1281,7 @@ final class Inbox {
                 summary?.emails.insert(email, at: insertAt)
             }
             summary?.totalUnreadEmails += 1
-            await updateAppBadge()
+            onChange?()
         } catch {
             logger.error("markUnread failed: \(error.localizedDescription, privacy: .public)")
         }
@@ -1378,7 +1332,7 @@ final class Inbox {
         do {
             let newId = try await graphClient.moveMessage(id: email.id, toFolder: destination)
             await followReminder(of: email, to: newId)
-            await updateAppBadge()
+            onChange?()
             setPendingUndo(UndoableBulkAction(summary: "\(verb) \"\(truncate(email.subject, maxLen: 30))\"") { [weak self] in
                 guard let self else { return }
                 await self.undoDispose(email, movedId: newId)
@@ -1389,7 +1343,7 @@ final class Inbox {
             print("CHECKIN-DEBUG disposeEmail(\(destination)) failed: \(error.localizedDescription)")
             #endif
             restoreEmailToGlance(email)
-            await updateAppBadge()
+            onChange?()
             showTransient("Couldn't \(verb.lowercased()) that message.", kind: .error)
         }
     }
@@ -1418,7 +1372,7 @@ final class Inbox {
             let restoredId = try await graphClient.moveMessage(id: movedId, toFolder: WellKnownFolder.inbox)
             await followReminder(of: email.with(id: movedId), to: restoredId)
             restoreEmailToGlance(email.with(id: restoredId))
-            await updateAppBadge()
+            onChange?()
         } catch {
             logger.error("undoDispose failed: \(error.localizedDescription, privacy: .public)")
             showTransient("Couldn't undo that.", kind: .error)
@@ -1481,10 +1435,9 @@ final class Inbox {
     // MARK: - Starred senders
     //
     // Star and unstar go through the App Group store and then re-read it, so
-    // the in-memory mirror is always what the store holds. Starred senders are
-    // a device preference, not account state, so `reset()` leaves them alone.
+    // the in-memory mirror is always what the store holds.
 
-    private let starredStore = StarredSenderStore()
+    private let starredStore: StarredSenderStore
 
     /// Chat's match: Teams messages carry only the sender's display name.
     func isStarredName(_ displayName: String) -> Bool {
@@ -1526,7 +1479,7 @@ final class Inbox {
     // MARK: - Email reminders
 
     func remind(_ email: Email, at date: Date) async {
-        guard await emailReminders.schedule(email, at: date) else {
+        guard await emailReminders.schedule(email, at: date, label: notificationLabel) else {
             showTransient("Couldn't set a reminder. Allow notifications for Blick in Settings.", kind: .error)
             return
         }
@@ -1546,7 +1499,7 @@ final class Inbox {
     private func followReminder(of email: Email, to newId: String) async {
         guard let date = reminders[email.id] else { return }
         emailReminders.cancel(emailId: email.id)
-        _ = await emailReminders.schedule(email.with(id: newId), at: date)
+        _ = await emailReminders.schedule(email.with(id: newId), at: date, label: notificationLabel)
         await reloadReminders()
     }
 
@@ -1690,7 +1643,7 @@ final class Inbox {
 
         summary?.emails.removeAll { idSet.contains($0.id) }
         summary?.totalUnreadEmails -= ids.count
-        defer { Task { await updateAppBadge() } }
+        defer { onChange?() }
 
         do {
             let failed = try await graphClient.batchMarkRead(ids: ids)
@@ -1718,7 +1671,7 @@ final class Inbox {
     private func undoMarkRead(ids: [String]) async {
         _ = try? await graphClient.batchMarkUnread(ids: ids)
         await reloadEmails()
-        await updateAppBadge()
+        onChange?()
     }
 
     /// Runs a fetch-first "mark unread" bulk action behind a visible busy
@@ -1758,13 +1711,13 @@ final class Inbox {
         guard !ids.isEmpty else { return }
         _ = try await graphClient.batchMarkUnread(ids: ids)
         await reloadEmails()
-        await updateAppBadge()
+        onChange?()
         setPendingUndo(UndoableBulkAction(
             summary: label,
             undo: { [weak self] in
                 _ = try? await self?.graphClient.batchMarkRead(ids: ids)
                 await self?.reloadEmails()
-                await self?.updateAppBadge()
+                self?.onChange?()
             }
         ))
     }
@@ -1826,6 +1779,12 @@ final class Inbox {
         pendingUndo = nil
     }
 
+    func takePendingUndo() -> UndoableBulkAction? {
+        let action = pendingUndo
+        dismissUndo()
+        return action
+    }
+
     /// Run the captured undo closure and clear the pending state.
     func performUndo() async {
         guard let action = pendingUndo else { return }
@@ -1863,7 +1822,7 @@ final class Inbox {
     /// chat mutators guard once instead of repeating the check.
     private func chatIdentity(context: String) -> (userId: String, tenantId: String)? {
         let userId = graphClient.currentUserID
-        guard let tenantId = authService.homeTenantId, !tenantId.isEmpty, !userId.isEmpty else {
+        guard let tenantId = session.homeTenantId, !tenantId.isEmpty, !userId.isEmpty else {
             logger.error("\(context, privacy: .public): missing userId or tenantId")
             return nil
         }
@@ -1881,7 +1840,7 @@ final class Inbox {
         let removedIdx = summary?.chats.firstIndex(where: { $0.chatId == chatId })
         if let idx = removedIdx {
             summary?.chats.remove(at: idx)
-            await updateAppBadge()
+            onChange?()
         }
         do {
             try await graphClient.markChatRead(chatId: chatId, userId: userId, tenantId: tenantId)
@@ -1892,7 +1851,7 @@ final class Inbox {
                 let insertAt = summary?.chats.firstIndex(where: { $0.sent < chat.sent })
                     ?? summary?.chats.count ?? 0
                 summary?.chats.insert(chat, at: insertAt)
-                await updateAppBadge()
+                onChange?()
             }
         }
     }
@@ -1910,7 +1869,7 @@ final class Inbox {
                 let insertAt = summary?.chats.firstIndex(where: { $0.sent < chat.sent })
                     ?? summary?.chats.count ?? 0
                 summary?.chats.insert(chat, at: insertAt)
-                await updateAppBadge()
+                onChange?()
             }
         } catch {
             logger.error("markChatUnread failed: \(error.localizedDescription, privacy: .public)")
@@ -1933,7 +1892,7 @@ final class Inbox {
                 try? await self.graphClient.markChatUnread(chatId: id, userId: userId, tenantId: tenantId)
             }
             await self.refreshChats()
-            await self.updateAppBadge()
+            self.onChange?()
             self.setPendingUndo(UndoableBulkAction(
                 summary: "Marked \(ids.count) chat\(ids.count == 1 ? "" : "s") unread",
                 undo: { [weak self] in
@@ -1942,7 +1901,7 @@ final class Inbox {
                         try? await self.graphClient.markChatRead(chatId: id, userId: userId, tenantId: tenantId)
                     }
                     await self.refreshChats()
-                    await self.updateAppBadge()
+                    self.onChange?()
                 }
             ))
             return ids.count
@@ -2053,7 +2012,7 @@ final class Inbox {
             if wasUnread {
                 adjustUnreadEmails(by: -1)
             }
-            await updateAppBadge()
+            onChange?()
         } else {
             try await graphClient.markEmailUnread(id: emailId)
         }
@@ -2085,7 +2044,7 @@ final class Inbox {
             if let idx = summary?.chats.firstIndex(where: { $0.chatId == chatId }) {
                 summary?.chats.remove(at: idx)
             }
-            await updateAppBadge()
+            onChange?()
         } else {
             try await graphClient.markChatUnread(chatId: chatId, userId: userId, tenantId: tenantId)
             if summary?.chats.contains(where: { $0.chatId == chatId }) == false {
@@ -2095,7 +2054,7 @@ final class Inbox {
                     ?? summary?.chats.count ?? 0
                 summary?.chats.insert(unread, at: insertAt)
             }
-            await updateAppBadge()
+            onChange?()
         }
     }
 
@@ -2143,7 +2102,7 @@ final class Inbox {
             #endif
             summary?.emails.remove(at: idx)
             adjustUnreadEmails(by: -1)
-            await updateAppBadge()
+            onChange?()
         } else {
             #if DEBUG
             logger.info("replyAllToEmail row already absent (auto-mark-read on preview)")
@@ -2184,7 +2143,7 @@ final class Inbox {
         try await graphClient.sendChatMessage(chatId: chatId, content: content)
         if let idx = summary?.chats.firstIndex(where: { $0.chatId == chatId }) {
             summary?.chats.remove(at: idx)
-            await updateAppBadge()
+            onChange?()
         }
     }
 
@@ -2213,7 +2172,6 @@ final class Inbox {
     /// unread list drops it and the count falls.
     func markEmailReadFromWatch(emailId: String) async {
         await markRead(emailId: emailId)
-        publishStatusSnapshot()
     }
 
     /// Mark a chat read on behalf of the watch, by id (the watch has no
@@ -2228,8 +2186,7 @@ final class Inbox {
         } catch {
             logger.error("markChatReadFromWatch failed: \(error.localizedDescription, privacy: .public)")
         }
-        await updateAppBadge()
-        publishStatusSnapshot()
+        onChange?()
     }
 
     /// Mark an email unread on behalf of the watch. The user opened it there
@@ -2244,7 +2201,7 @@ final class Inbox {
         } catch {
             logger.error("markEmailUnreadFromWatch failed: \(error.localizedDescription, privacy: .public)")
         }
-        publishStatusSnapshot()
+        onChange?()
     }
 
     /// Mark a chat unread on behalf of the watch, by id. Same
@@ -2256,7 +2213,7 @@ final class Inbox {
         } catch {
             logger.error("markChatUnreadFromWatch failed: \(error.localizedDescription, privacy: .public)")
         }
-        publishStatusSnapshot()
+        onChange?()
     }
 
     /// Flag or unflag an email on behalf of the watch, syncing the glance's
@@ -2275,7 +2232,7 @@ final class Inbox {
         } catch {
             logger.error("setEmailFlaggedFromWatch failed: \(error.localizedDescription, privacy: .public)")
         }
-        publishStatusSnapshot()
+        onChange?()
     }
 
     /// Send a reply-all to an email on behalf of the watch. Returns whether the
@@ -2285,7 +2242,7 @@ final class Inbox {
     func replyToEmailFromWatch(emailId: String, text: String) async -> Bool {
         do {
             try await replyAllToEmail(emailId: emailId, comment: text)
-            publishStatusSnapshot()
+            onChange?()
             return true
         } catch {
             logger.error("replyToEmailFromWatch failed: \(error.localizedDescription, privacy: .public)")
@@ -2298,7 +2255,7 @@ final class Inbox {
     func replyToChatFromWatch(chatId: String, text: String) async -> Bool {
         do {
             try await sendChatMessage(chatId: chatId, content: text)
-            publishStatusSnapshot()
+            onChange?()
             return true
         } catch {
             logger.error("replyToChatFromWatch failed: \(error.localizedDescription, privacy: .public)")
@@ -2353,23 +2310,23 @@ extension Inbox {
     /// the underlying Graph write fails so the intent's success dialog
     /// doesn't speak after nothing changed.
     func applyPresence(_ presence: Presence) async throws {
-        _ = try await authService.acquireTokenSilentlyNoInteraction(enableTeams: teamsEnabled)
+        _ = try await session.accessToken(enableTeams: teamsEnabled)
         let honored = await setPresence(presence)
         // Publish the read-back truth either way, then fail the intent if
         // Microsoft didn't honor it so the success dialog doesn't speak.
-        BlickSnapshot.patchAndReload(presence: currentPresence, isOutOfOffice: isOutOfOffice)
-        phoneConnectivity?.pushFromAppGroup()
+        BlickSnapshot.patchAndReload(account: accountID, presence: currentPresence, isOutOfOffice: isOutOfOffice)
+        onChange?()
         guard honored else {
             throw StatusActionError.applyFailed
         }
     }
 
     func applyOutOfOffice(_ on: Bool) async throws {
-        _ = try await authService.acquireTokenSilentlyNoInteraction(enableTeams: teamsEnabled)
+        _ = try await session.accessToken(enableTeams: teamsEnabled)
         guard await setOutOfOffice(on) else {
             throw StatusActionError.applyFailed
         }
-        BlickSnapshot.patchAndReload(presence: currentPresence, isOutOfOffice: isOutOfOffice)
-        phoneConnectivity?.pushFromAppGroup()
+        BlickSnapshot.patchAndReload(account: accountID, presence: currentPresence, isOutOfOffice: isOutOfOffice)
+        onChange?()
     }
 }
