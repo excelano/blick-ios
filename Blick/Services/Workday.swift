@@ -3,6 +3,8 @@
 
 import BlickKit
 import Foundation
+import KlartextUI
+import MSAL
 import UserNotifications
 import os
 
@@ -16,11 +18,26 @@ struct WorkdayTotals {
     let presence: PresenceAgreement?
 }
 
+struct ChatCursor {
+    fileprivate let links: [String: URL]
+}
+
+enum WorkdayError: LocalizedError {
+    case ownerNotFound
+
+    var errorDescription: String? {
+        switch self {
+        case .ownerNotFound: Workday.ownerNotFoundText
+        }
+    }
+}
+
 @MainActor @Observable
 final class Workday {
     nonisolated static let allAccounts = "*"
     nonisolated static let agendaDayCount = Inbox.agendaDayCount
     nonisolated static let defaultDailyBriefMinute = 7 * 60 + 30
+    nonisolated static let ownerNotFoundText = "Couldn't complete that."
 
     let accounts: Accounts
     private(set) var inboxes: [String: Inbox] = [:]
@@ -34,21 +51,25 @@ final class Workday {
     private var meetingOwners = OwnerMemory<String>()
     private var combinedUndo: Inbox.UndoableBulkAction?
     private var ownTransientMessage: Inbox.TransientMessage?
+    private var lastSender: String?
 
     @ObservationIgnored private var publishScheduled = false
     @ObservationIgnored private var changeCount = 0
     @ObservationIgnored private var badgeTask: Task<Void, Never>?
     @ObservationIgnored private var transientExpiryTask: Task<Void, Never>?
+    @ObservationIgnored private var undoExpiryTask: Task<Void, Never>?
     @ObservationIgnored private var didRequestBadgeAuthorization = false
     @ObservationIgnored private let dailyBriefNotification = DailyBriefNotification()
     @ObservationIgnored private let logger = Logger(subsystem: "com.excelano.checkin", category: "workday")
 
     private static let transientMessageExpirySeconds: Double = 6
+    private static let undoExpirySeconds: Double = 8
 
     init(accounts: Accounts, makeInbox: @escaping (AccountSession) -> Inbox) {
         self.accounts = accounts
         self.makeInbox = makeInbox
         viewedChoice = UserDefaults.standard.string(forKey: AppStorageKey.viewedAccount)
+        lastSender = UserDefaults.standard.string(forKey: AppStorageKey.lastSenderAccount)
         syncInboxes()
         observeAccounts()
         if inboxes.isEmpty { inboxChanged() }
@@ -216,7 +237,7 @@ final class Workday {
     var remainingMeetingCount: Int { inScope.reduce(0) { $0 + $1.remainingMeetingCount } }
 
     func unreadCount(fromSenderMatching query: String) -> Int {
-        inScope.reduce(0) { $0 + $1.unreadCount(fromSenderMatching: query) }
+        openInboxList.reduce(0) { $0 + $1.unreadCount(fromSenderMatching: query) }
     }
 
     var userMailDomain: String { inScope.first?.userMailDomain ?? "" }
@@ -554,5 +575,600 @@ final class Workday {
         let granted = await NotificationAuthorization.request()
         if granted { await rescheduleDailyBrief() }
         return granted
+    }
+
+    // MARK: - Accounts
+
+    func removeAccount(_ id: String) async {
+        let inbox = inboxes[id] ?? accounts.sessions[id].map(makeInbox)
+        await inbox?.close()
+        forgetOwners(of: id)
+        accounts.remove(id)
+        if viewedChoice == id { viewed = Self.allAccounts }
+        if lastSender == id { setLastSender(nil) }
+        syncInboxes()
+        inboxChanged()
+    }
+
+    func signIn(_ id: String) async {
+        guard let session = accounts.sessions[id] else {
+            showTransient(Self.ownerNotFoundText, kind: .error)
+            return
+        }
+        do {
+            try await session.signIn()
+        } catch let error as NSError where error.domain == MSALErrorDomain
+            && error.code == MSALError.userCanceled.rawValue {
+            return
+        } catch {
+            showTransient(error.localizedDescription, kind: .error)
+            return
+        }
+        let opened = syncInboxes()
+        if !opened.isEmpty { await refresh(opened) }
+    }
+
+    // MARK: - Routing
+
+    private func lookup(_ found: Inbox?) -> Inbox? {
+        if let found { return found }
+        return accounts.accounts.count == 1 ? openInboxList.first : nil
+    }
+
+    private func route(_ found: Inbox?) -> Inbox? {
+        if let inbox = lookup(found) { return inbox }
+        showTransient(Self.ownerNotFoundText, kind: .error)
+        return nil
+    }
+
+    private func requireRoute(_ found: Inbox?) throws -> Inbox {
+        guard let inbox = route(found) else { throw WorkdayError.ownerNotFound }
+        return inbox
+    }
+
+    private func emailOwner(_ id: String) -> Inbox? { route(owner(ofEmail: id)) }
+
+    private func chatOwner(_ chatId: String) -> Inbox? { route(owner(ofChat: chatId)) }
+
+    func account(ofEmail id: String) -> String? { lookup(owner(ofEmail: id))?.accountID }
+
+    func account(ofChat chatId: String) -> String? { lookup(owner(ofChat: chatId))?.accountID }
+
+    func userMailDomain(forEmail id: String) -> String {
+        lookup(owner(ofEmail: id))?.userMailDomain ?? ""
+    }
+
+    func currentUserMail(forEmail id: String) -> String {
+        lookup(owner(ofEmail: id))?.currentUserMail ?? ""
+    }
+
+    func currentUserMail(forAccount account: String?) -> String {
+        senderInbox(account)?.currentUserMail ?? ""
+    }
+
+    func currentUserDomain(forAccount account: String?) -> String? {
+        senderInbox(account)?.currentUserDomain
+    }
+
+    private func remember(emails: [Email], of inbox: Inbox) {
+        emailOwners.record([(account: inbox.accountID, keys: emails.map(\.id))])
+    }
+
+    private func remember(chats: [ChatMessage], of inbox: Inbox) {
+        chatOwners.record([(account: inbox.accountID, keys: chats.compactMap(\.chatId))])
+    }
+
+    private func settle<T>(_ scope: [Inbox],
+                           _ call: @escaping @Sendable @MainActor (Inbox) async throws -> T) async -> [Result<T, any Error>] {
+        await withTaskGroup(of: (Int, Result<T, any Error>).self) { group in
+            for (index, inbox) in scope.enumerated() {
+                group.addTask {
+                    do {
+                        return (index, .success(try await call(inbox)))
+                    } catch {
+                        return (index, .failure(error))
+                    }
+                }
+            }
+            var results: [(Int, Result<T, any Error>)] = []
+            for await result in group { results.append(result) }
+            return results.sorted { $0.0 < $1.0 }.map(\.1)
+        }
+    }
+
+    private func gather<T>(_ scope: [Inbox],
+                           _ call: @escaping @Sendable @MainActor (Inbox) async throws -> T) async throws -> [(inbox: Inbox, value: T)] {
+        let results = await settle(scope, call)
+        var found: [(inbox: Inbox, value: T)] = []
+        var firstError: (any Error)?
+        for (inbox, result) in zip(scope, results) {
+            switch result {
+            case .success(let value): found.append((inbox: inbox, value: value))
+            case .failure(let error): if firstError == nil { firstError = error }
+            }
+        }
+        if found.isEmpty, let firstError { throw firstError }
+        return found
+    }
+
+    // MARK: - Email
+
+    func markRead(emailId: String) async {
+        await emailOwner(emailId)?.markRead(emailId: emailId)
+    }
+
+    func markUnread(_ email: Email) async {
+        await emailOwner(email.id)?.markUnread(email)
+    }
+
+    func setFlagged(_ flagged: Bool, emailId: String) async {
+        await emailOwner(emailId)?.setFlagged(flagged, emailId: emailId)
+    }
+
+    func disposeEmail(_ email: Email, to destination: String, verb: String) async {
+        await emailOwner(email.id)?.disposeEmail(email, to: destination, verb: verb)
+    }
+
+    func archiveEmail(_ email: Email) async {
+        await emailOwner(email.id)?.archiveEmail(email)
+    }
+
+    func deleteEmail(_ email: Email) async {
+        await emailOwner(email.id)?.deleteEmail(email)
+    }
+
+    func moveEmail(_ email: Email, to folder: MailFolder) async {
+        await emailOwner(email.id)?.moveEmail(email, to: folder)
+    }
+
+    func mailFolders(for email: Email) async throws -> [MailFolder] {
+        try await requireRoute(owner(ofEmail: email.id)).mailFolders()
+    }
+
+    func fetchEmailContent(emailId: String) async throws -> EmailContent {
+        try await requireRoute(owner(ofEmail: emailId)).fetchEmailContent(emailId: emailId)
+    }
+
+    func downloadAttachment(emailId: String, attachmentId: String) async throws -> Data {
+        try await requireRoute(owner(ofEmail: emailId)).downloadAttachment(emailId: emailId, attachmentId: attachmentId)
+    }
+
+    func emailPlainText(emailId: String) async throws -> String {
+        try await requireRoute(owner(ofEmail: emailId)).emailPlainText(emailId: emailId)
+    }
+
+    func star(_ email: Email) {
+        emailOwner(email.id)?.star(email)
+    }
+
+    func unstar(_ email: Email) {
+        emailOwner(email.id)?.unstar(address: email.fromAddress)
+    }
+
+    func star(displayName: String, address: String) {
+        for inbox in openInboxList { inbox.star(displayName: displayName, address: address) }
+    }
+
+    func unstar(address: String) {
+        for inbox in openInboxList { inbox.unstar(address: address) }
+    }
+
+    func remind(_ email: Email, at date: Date) async {
+        await emailOwner(email.id)?.remind(email, at: date)
+    }
+
+    func cancelReminder(emailId: String) async {
+        await emailOwner(emailId)?.cancelReminder(emailId: emailId)
+    }
+
+    func reloadReminders() async {
+        _ = await settle(openInboxList) { await $0.reloadReminders() }
+    }
+
+    func setShowingAllEmails(_ show: Bool) async {
+        _ = await settle(openInboxList) { await $0.setShowingAllEmails(show) }
+    }
+
+    // MARK: - Chats
+
+    func markChatRead(_ chat: ChatMessage) async {
+        guard let chatId = chat.chatId else { return }
+        await chatOwner(chatId)?.markChatRead(chat)
+    }
+
+    func markChatUnread(_ chat: ChatMessage) async {
+        guard let chatId = chat.chatId else { return }
+        await chatOwner(chatId)?.markChatUnread(chat)
+    }
+
+    func fetchChatThread(chatId: String) async throws -> ChatThread {
+        try await requireRoute(owner(ofChat: chatId)).fetchChatThread(chatId: chatId)
+    }
+
+    func chatThreadText(chatId: String) async throws -> String {
+        try await requireRoute(owner(ofChat: chatId)).chatThreadText(chatId: chatId)
+    }
+
+    func sendChatMessage(chatId: String, content: String) async throws {
+        try await requireRoute(owner(ofChat: chatId)).sendChatMessage(chatId: chatId, content: content)
+    }
+
+    func setChatReadFromBrowse(_ isRead: Bool, chat: ChatMessage) async throws {
+        try await requireRoute(chat.chatId.flatMap { owner(ofChat: $0) }).setChatReadFromBrowse(isRead, chat: chat)
+    }
+
+    // MARK: - Meetings
+
+    func respondToMeeting(_ response: MeetingResponse, meetingId: String? = nil) async {
+        guard let id = meetingId ?? nextMeeting?.id else { return }
+        await route(owner(ofMeeting: id))?.respondToMeeting(response, meetingId: id)
+    }
+
+    func deleteMeeting(meetingId: String) async {
+        await route(owner(ofMeeting: meetingId))?.deleteMeeting(meetingId: meetingId)
+    }
+
+    func refreshAgenda(days: Int = Workday.agendaDayCount) async throws {
+        _ = try await gather(inScope) { try await $0.refreshAgenda(days: days) }
+    }
+
+    // MARK: - Compose
+
+    var sendingAccounts: [Account] { openInboxes.map(\.account) }
+
+    var defaultSenderAccount: String? {
+        if !isMerged { return inboxes[viewed] == nil ? nil : viewed }
+        if let lastSender, inboxes[lastSender] != nil { return lastSender }
+        return openInboxes.first?.account.id
+    }
+
+    private func senderInbox(_ account: String?) -> Inbox? {
+        (account ?? defaultSenderAccount).flatMap { inboxes[$0] }
+    }
+
+    private func requireSender(_ account: String?) throws -> Inbox {
+        guard let inbox = senderInbox(account) else {
+            showTransient(Self.ownerNotFoundText, kind: .error)
+            throw WorkdayError.ownerNotFound
+        }
+        return inbox
+    }
+
+    private func setLastSender(_ account: String?) {
+        lastSender = account
+        UserDefaults.standard.set(account, forKey: AppStorageKey.lastSenderAccount)
+    }
+
+    func replyAllToEmail(emailId: String, comment: String, attachments: [OutgoingAttachment] = []) async throws {
+        try await requireRoute(owner(ofEmail: emailId))
+            .replyAllToEmail(emailId: emailId, comment: comment, attachments: attachments)
+    }
+
+    func forwardEmail(emailId: String, comment: String, to: [String],
+                      attachments: [OutgoingAttachment] = []) async throws {
+        try await requireRoute(owner(ofEmail: emailId))
+            .forwardEmail(emailId: emailId, comment: comment, to: to, attachments: attachments)
+    }
+
+    func sendNewEmail(subject: String, body: String,
+                      to: [String], cc: [String], bcc: [String],
+                      attachments: [OutgoingAttachment] = [],
+                      from account: String? = nil) async throws {
+        let inbox = try requireSender(account)
+        try await inbox.sendNewEmail(subject: subject, body: body, to: to, cc: cc, bcc: bcc, attachments: attachments)
+        setLastSender(inbox.accountID)
+    }
+
+    func startChat(withEmails emails: [String], message: String, from account: String? = nil) async throws {
+        let inbox = try requireSender(account)
+        try await inbox.startChat(withEmails: emails, message: message)
+        setLastSender(inbox.accountID)
+    }
+
+    func scheduleMeeting(subject: String, notes: String, start: Date, end: Date,
+                         attendees: [String], teams: Bool, from account: String? = nil) async throws {
+        let inbox = try requireSender(account)
+        try await inbox.scheduleMeeting(subject: subject, notes: notes, start: start, end: end,
+                                        attendees: attendees, teams: teams)
+        setLastSender(inbox.accountID)
+    }
+
+    func freeBusy(for attendees: [String], from start: Date, to end: Date,
+                  account: String? = nil) async throws -> [String: FreeBusy] {
+        try await requireSender(account).freeBusy(for: attendees, from: start, to: end)
+    }
+
+    // MARK: - Browse and search
+
+    func searchEmails(_ query: String) async throws -> [Email] {
+        let found = try await gather(inScope) { try await $0.searchEmails(query) }
+        for page in found { remember(emails: page.value, of: page.inbox) }
+        if found.count == 1 { return found[0].value }
+        return MergeOrder.newestFirst(found.map(\.value), date: \.received)
+    }
+
+    func recentInbox(before: Date? = nil) async throws -> [Email] {
+        let pages = try await gather(inScope) { try await $0.recentInbox(before: before) }
+        for page in pages { remember(emails: page.value, of: page.inbox) }
+        if pages.count == 1 { return pages[0].value }
+        return Array(MergeOrder.newestFirst(pages.map(\.value), date: \.received).prefix(recentPageSize))
+    }
+
+    func recentChats(after cursor: ChatCursor? = nil) async throws -> (chats: [ChatMessage], cursor: ChatCursor?) {
+        let links = cursor?.links ?? [:]
+        let scope = cursor == nil ? inScope : inScope.filter { links[$0.accountID] != nil }
+        let pages = try await gather(scope) { try await $0.recentChats(after: links[$0.accountID]) }
+        var next: [String: URL] = [:]
+        for inbox in scope {
+            next[inbox.accountID] = links[inbox.accountID]
+        }
+        for page in pages {
+            remember(chats: page.value.chats, of: page.inbox)
+            next[page.inbox.accountID] = page.value.nextLink
+        }
+        return (chats: MergeOrder.newestFirst(pages.map(\.value.chats), date: \.sent),
+                cursor: next.isEmpty ? nil : ChatCursor(links: next))
+    }
+
+    func setEmailReadFromBrowse(_ isRead: Bool, emailId: String, wasUnread: Bool) async throws {
+        try await requireRoute(owner(ofEmail: emailId))
+            .setEmailReadFromBrowse(isRead, emailId: emailId, wasUnread: wasUnread)
+    }
+
+    func setEmailFlaggedFromBrowse(_ flagged: Bool, emailId: String) async throws {
+        try await requireRoute(owner(ofEmail: emailId)).setEmailFlaggedFromBrowse(flagged, emailId: emailId)
+    }
+
+    // MARK: - Bulk
+
+    func markAllVisibleRead() async {
+        await fanOut { await $0.markAllVisibleRead() }
+    }
+
+    func markOtherInboxRead() async {
+        await fanOut { await $0.markOtherInboxRead() }
+    }
+
+    func markMeetingNoticesRead() async {
+        await fanOut { await $0.markMeetingNoticesRead() }
+    }
+
+    func markMailingListsRead() async {
+        await fanOut { await $0.markMailingListsRead() }
+    }
+
+    func markExternalSendersRead() async {
+        await fanOut { await $0.markExternalSendersRead() }
+    }
+
+    func markAllFromSenderRead(_ address: String) async {
+        await fanOut { await $0.markAllFromSenderRead(address) }
+    }
+
+    func markAllWithSubjectRead(_ subject: String) async {
+        await fanOut { await $0.markAllWithSubjectRead(subject) }
+    }
+
+    func setFlaggedAllVisible(_ flagged: Bool) async {
+        await fanOut { await $0.setFlaggedAllVisible(flagged) }
+    }
+
+    func markTodayUnread() async {
+        await fanOut { await $0.markTodayUnread() }
+    }
+
+    func markFlaggedUnread() async {
+        await fanOut { await $0.markFlaggedUnread() }
+    }
+
+    func markTodayChatsUnread() async {
+        await fanOut { await $0.markTodayChatsUnread() }
+    }
+
+    private func fanOut(_ action: @escaping @Sendable @MainActor (Inbox) async -> Void) async {
+        let scope = inScope
+        guard scope.count > 1 else {
+            if let inbox = scope.first { await action(inbox) }
+            return
+        }
+        let before = scope.map { $0.pendingUndo?.registeredAt }
+        let started = Date()
+        _ = await settle(scope, action)
+        let acted = scope.indices.filter { index in
+            scope[index].pendingUndo.map { $0.registeredAt != before[index] } ?? false
+        }
+        guard !acted.isEmpty else { return }
+        for index in scope.indices where !acted.contains(index) {
+            if let note = scope[index].transientMessage, note.kind == .info, note.shownAt >= started {
+                scope[index].dismissTransientMessage()
+            }
+        }
+        guard acted.count > 1 else { return }
+        let parts = acted.compactMap { scope[$0].takePendingUndo() }
+        guard let describe = parts.first?.describe else { return }
+        setCombinedUndo(Inbox.UndoableBulkAction(
+            count: parts.reduce(0) { $0 + $1.count },
+            describe: describe,
+            undo: {
+                for part in parts { await part.undo() }
+            }
+        ))
+    }
+
+    // MARK: - Undo and transient messages
+
+    private func setCombinedUndo(_ action: Inbox.UndoableBulkAction) {
+        combinedUndo = action
+        undoExpiryTask?.cancel()
+        undoExpiryTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.undoExpirySeconds))
+            guard let self, !Task.isCancelled else { return }
+            self.combinedUndo = nil
+        }
+    }
+
+    private func clearCombinedUndo() {
+        undoExpiryTask?.cancel()
+        undoExpiryTask = nil
+        combinedUndo = nil
+    }
+
+    func performUndo() async {
+        guard let action = pendingUndo else { return }
+        guard let source = inScope.first(where: { $0.pendingUndo?.registeredAt == action.registeredAt }) else {
+            dismissUndo()
+            await action.undo()
+            return
+        }
+        clearCombinedUndo()
+        for inbox in openInboxList where inbox !== source { inbox.dismissUndo() }
+        await source.performUndo()
+    }
+
+    func dismissUndo() {
+        clearCombinedUndo()
+        for inbox in openInboxList { inbox.dismissUndo() }
+    }
+
+    func dismissTransientMessage() {
+        transientExpiryTask?.cancel()
+        transientExpiryTask = nil
+        ownTransientMessage = nil
+        for inbox in openInboxList { inbox.dismissTransientMessage() }
+    }
+
+    // MARK: - Presence, Out of Office and status message
+
+    @discardableResult
+    func setPresence(_ presence: Presence) async -> Bool {
+        (try? await everyAccount { await $0.setPresence(presence) }) ?? false
+    }
+
+    @discardableResult
+    func setOutOfOffice(_ on: Bool) async -> Bool {
+        (try? await everyAccount { await $0.setOutOfOffice(on) }) ?? false
+    }
+
+    func setCustomStatusMessage(_ message: String) async {
+        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        _ = try? await everyAccount { inbox in
+            await inbox.setCustomStatusMessage(message)
+            return inbox.customStatusMessage == trimmed
+        }
+    }
+
+    func applyPresence(_ presence: Presence) async throws {
+        try await everyAccount { inbox in
+            try await inbox.applyPresence(presence)
+            return true
+        }
+    }
+
+    func applyOutOfOffice(_ on: Bool) async throws {
+        try await everyAccount { inbox in
+            try await inbox.applyOutOfOffice(on)
+            return true
+        }
+    }
+
+    func applyFocusPresence(_ presence: Presence?) async throws {
+        try await everyAccount { inbox in
+            try await inbox.applyFocusPresence(presence)
+            return true
+        }
+    }
+
+    func reconcileAutomaticPresence() async {
+        _ = await settle(openInboxList) { await $0.reconcileAutomaticPresence() }
+    }
+
+    func loadWorkingHours() async {
+        _ = await settle(openInboxList) { await $0.loadWorkingHours() }
+    }
+
+    @discardableResult
+    private func everyAccount(_ change: @escaping @Sendable @MainActor (Inbox) async throws -> Bool) async throws -> Bool {
+        let open = openInboxes
+        guard !open.isEmpty else { throw AuthError.signInRequired }
+        let results = await settle(open.map(\.inbox), change)
+        let failed = zip(open, results).filter { (try? $0.1.get()) != true }.map(\.0.account.id)
+        if !failed.isEmpty, accounts.accounts.count > 1 {
+            let labels = failed.map { accounts.label(for: $0) }.joined(separator: ", ")
+            showTransient("Couldn't update \(labels).", kind: .error)
+        }
+        guard failed.count == open.count else { return true }
+        for case .failure(let error) in results { throw error }
+        return false
+    }
+
+    // MARK: - Notifications
+
+    func enableMeetingNotifications() async -> Bool {
+        guard await NotificationAuthorization.request() else { return false }
+        _ = await settle(openInboxList) { await $0.enableMeetingNotifications() }
+        return true
+    }
+
+    func disableMeetingNotifications() async {
+        _ = await settle(openInboxList) { await $0.disableMeetingNotifications() }
+    }
+
+    func enableMessageNudges() async -> Bool {
+        await NotificationAuthorization.request()
+    }
+
+    // MARK: - Watch relay
+
+    func markEmailReadFromWatch(emailId: String) async {
+        await emailOwner(emailId)?.markEmailReadFromWatch(emailId: emailId)
+    }
+
+    func markEmailUnreadFromWatch(emailId: String) async {
+        await emailOwner(emailId)?.markEmailUnreadFromWatch(emailId: emailId)
+    }
+
+    func markChatReadFromWatch(chatId: String) async {
+        await chatOwner(chatId)?.markChatReadFromWatch(chatId: chatId)
+    }
+
+    func markChatUnreadFromWatch(chatId: String) async {
+        await chatOwner(chatId)?.markChatUnreadFromWatch(chatId: chatId)
+    }
+
+    func setEmailFlaggedFromWatch(emailId: String, isFlagged: Bool) async {
+        await emailOwner(emailId)?.setEmailFlaggedFromWatch(emailId: emailId, isFlagged: isFlagged)
+    }
+
+    func replyToEmailFromWatch(emailId: String, text: String) async -> Bool {
+        await emailOwner(emailId)?.replyToEmailFromWatch(emailId: emailId, text: text) ?? false
+    }
+
+    func replyToChatFromWatch(chatId: String, text: String) async -> Bool {
+        await chatOwner(chatId)?.replyToChatFromWatch(chatId: chatId, text: text) ?? false
+    }
+
+    func recentEmailsForWatch() async -> [SnapshotEmail] {
+        let pages = (try? await gather(openInboxList) { await $0.recentEmailsForWatch() }) ?? []
+        let tagged = pages.map { page in
+            emailOwners.record([(account: page.inbox.accountID, keys: page.value.map(\.id))])
+            return page.value.map {
+                SnapshotEmail(id: $0.id, sender: $0.sender, subject: $0.subject, preview: $0.preview,
+                              received: $0.received, isFlagged: $0.isFlagged, isRead: $0.isRead,
+                              account: page.inbox.accountID)
+            }
+        }
+        return Array(MergeOrder.newestFirst(tagged, date: \.received).prefix(Inbox.watchExtendedCap))
+    }
+
+    func recentChatsForWatch() async -> [SnapshotChat] {
+        let pages = (try? await gather(openInboxList) { await $0.recentChatsForWatch() }) ?? []
+        let tagged = pages.map { page in
+            chatOwners.record([(account: page.inbox.accountID, keys: page.value.map(\.id))])
+            return page.value.map {
+                SnapshotChat(id: $0.id, sender: $0.sender, preview: $0.preview, sent: $0.sent,
+                             isRead: $0.isRead, account: page.inbox.accountID)
+            }
+        }
+        return Array(MergeOrder.newestFirst(tagged, date: \.sent).prefix(Inbox.watchExtendedCap))
     }
 }

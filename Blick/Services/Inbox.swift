@@ -117,8 +117,24 @@ final class Inbox {
     /// that calls `Inbox.performUndo`.
     struct UndoableBulkAction {
         let summary: String
+        let count: Int
+        let describe: ((Int) -> String)?
         let registeredAt = Date()
         let undo: @MainActor () async -> Void
+
+        init(summary: String, undo: @escaping @MainActor () async -> Void) {
+            self.summary = summary
+            count = 1
+            describe = nil
+            self.undo = undo
+        }
+
+        init(count: Int, describe: @escaping (Int) -> String, undo: @escaping @MainActor () async -> Void) {
+            summary = describe(count)
+            self.count = count
+            self.describe = describe
+            self.undo = undo
+        }
     }
 
     /// The fetch-first "mark unread" bulk actions, each tied to the control
@@ -200,7 +216,7 @@ final class Inbox {
     /// How many messages the on-demand "load more" relay returns to the watch —
     /// the recent inbox (read + unread), a deeper browse than the pushed
     /// unread front. Still small enough for a single WatchConnectivity reply.
-    private static let watchExtendedCap = 40
+    static let watchExtendedCap = 40
 
     /// How many days the agenda screen spans, counting today. A rolling
     /// week answers "what's coming up" without a per-day navigation tap,
@@ -1584,7 +1600,8 @@ final class Inbox {
         await batchFlipFlagged(ids: ids, to: flagged)
 
         setPendingUndo(UndoableBulkAction(
-            summary: "\(flagged ? "Flagged" : "Unflagged") \(ids.count)",
+            count: ids.count,
+            describe: { "\(flagged ? "Flagged" : "Unflagged") \($0)" },
             undo: { [weak self] in
                 await self?.batchFlipFlagged(ids: ids, to: !flagged)
             }
@@ -1600,7 +1617,7 @@ final class Inbox {
                             nothing: "No read email from today to mark unread.",
                             failure: "Couldn't mark today's email unread. Try again.") {
             let ids = try await self.graphClient.idsOfReadEmailsReceivedToday()
-            try await self.resurfaceAsUnread(ids: ids, summary: "Marked \(ids.count) today unread")
+            try await self.resurfaceAsUnread(ids: ids) { "Marked \($0) today unread" }
             return ids.count
         }
     }
@@ -1614,7 +1631,7 @@ final class Inbox {
                             nothing: "No read flagged email to mark unread.",
                             failure: "Couldn't mark flagged email unread. Try again.") {
             let ids = try await self.graphClient.idsOfReadFlaggedEmails()
-            try await self.resurfaceAsUnread(ids: ids, summary: "Marked \(ids.count) flagged unread")
+            try await self.resurfaceAsUnread(ids: ids) { "Marked \($0) flagged unread" }
             return ids.count
         }
     }
@@ -1628,7 +1645,8 @@ final class Inbox {
         let ids = emails.map(\.id)
         await performMarkRead(emails: emails)
         setPendingUndo(UndoableBulkAction(
-            summary: "Marked \(ids.count) read",
+            count: ids.count,
+            describe: { "Marked \($0) read" },
             undo: { [weak self] in
                 await self?.undoMarkRead(ids: ids)
             }
@@ -1711,13 +1729,14 @@ final class Inbox {
     /// emails aren't in the visible list), and registers an undo that
     /// re-marks the same IDs read. No-ops on an empty set, so no undo
     /// banner appears when there was nothing to flip.
-    private func resurfaceAsUnread(ids: [String], summary label: String) async throws {
+    private func resurfaceAsUnread(ids: [String], describe: @escaping (Int) -> String) async throws {
         guard !ids.isEmpty else { return }
         _ = try await graphClient.batchMarkUnread(ids: ids)
         await reloadEmails()
         onChange?()
         setPendingUndo(UndoableBulkAction(
-            summary: label,
+            count: ids.count,
+            describe: describe,
             undo: { [weak self] in
                 _ = try? await self?.graphClient.batchMarkRead(ids: ids)
                 await self?.reloadEmails()
@@ -1898,7 +1917,8 @@ final class Inbox {
             await self.refreshChats()
             self.onChange?()
             self.setPendingUndo(UndoableBulkAction(
-                summary: "Marked \(ids.count) chat\(ids.count == 1 ? "" : "s") unread",
+                count: ids.count,
+                describe: { "Marked \($0) chat\($0 == 1 ? "" : "s") unread" },
                 undo: { [weak self] in
                     guard let self else { return }
                     for id in ids {

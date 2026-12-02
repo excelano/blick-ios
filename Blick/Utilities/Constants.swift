@@ -39,6 +39,7 @@ enum AppStorageKey {
     static let customTenantID = "customTenantID"
     static let showingAllEmails = "showingAllEmails"
     static let viewedAccount = "viewedAccount"
+    static let lastSenderAccount = "lastSenderAccount"
     static let meetingNotifications = "meetingNotifications"
     /// Per-channel `NudgeScope` raw values. Unset reads as the default.
     static let emailNudgeScope = "emailNudgeScope"
