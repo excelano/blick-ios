@@ -371,14 +371,14 @@ final class GraphClient {
     /// "browse the inbox" list behind the email screen (as opposed to
     /// `unreadEmails`, which is the triage front). No `$filter` on `isRead`,
     /// so it's the whole recent inbox. Rides `Mail.ReadWrite`, no new scope.
-    func recentInbox(before: Date? = nil, top: Int = recentPageSize) async throws -> [Email] {
+    func recentInbox(atOrBefore: Date? = nil, top: Int = recentPageSize) async throws -> [Email] {
         var query = [
             "$orderby": "receivedDateTime desc",
             "$top": "\(top)",
             "$select": Self.emailSelect
         ]
-        if let before {
-            query["$filter"] = "receivedDateTime lt \(before.formatted(.iso8601))"
+        if let atOrBefore {
+            query["$filter"] = "receivedDateTime le \(atOrBefore.formatted(.iso8601))"
         }
         let data: GraphList<EmailResponse> = try await core.get("/me/mailFolders/inbox/messages", query: query)
         return data.value.map(makeEmail)

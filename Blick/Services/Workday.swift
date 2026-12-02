@@ -939,8 +939,8 @@ final class Workday {
         return MergeOrder.newestFirst(found.map(\.value), date: \.received)
     }
 
-    func recentInbox(before: Date? = nil) async throws -> [Email] {
-        let pages = try await gather(inScope, reportingFailures: true) { try await $0.recentInbox(before: before) }
+    func recentInbox(atOrBefore: Date? = nil) async throws -> [Email] {
+        let pages = try await gather(inScope, reportingFailures: true) { try await $0.recentInbox(atOrBefore: atOrBefore) }
         for page in pages { remember(emails: page.value, of: page.inbox) }
         if pages.count == 1 { return pages[0].value }
         return Array(MergeOrder.newestFirst(pages.map(\.value), date: \.received).prefix(recentPageSize))

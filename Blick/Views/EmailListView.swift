@@ -104,7 +104,7 @@ struct EmailListView: View {
         loadingOlder = true
         olderFailed = false
         do {
-            let page = try await workday.recentInbox(before: oldest)
+            let page = try await workday.recentInbox(atOrBefore: oldest)
             let known = Set(inboxEmails.map(\.id))
             inboxEmails += page.filter { !known.contains($0.id) }
             hasOlder = page.count >= workday.recentPageSize
