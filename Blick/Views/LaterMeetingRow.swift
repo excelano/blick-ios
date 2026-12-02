@@ -12,6 +12,7 @@ import SwiftUI
 /// the `isPast` dimming for meetings earlier in the day.
 struct LaterMeetingRow: View {
     let meeting: Meeting
+    var accountTag: String? = nil
     let onTap: () -> Void
     let onConflictTap: () -> Void
     /// Dims the row for a meeting that has already ended. The agenda spans
@@ -96,6 +97,9 @@ struct LaterMeetingRow: View {
                 .font(.body)
                 .foregroundStyle(.white)
                 .lineLimit(1)
+            if let accountTag {
+                AccountTag(label: accountTag)
+            }
             Spacer(minLength: 0)
         }
         .contentShape(Rectangle())

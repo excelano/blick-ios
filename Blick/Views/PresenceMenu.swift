@@ -19,11 +19,23 @@ import SwiftUI
 struct PresenceMenu: View {
     let presence: Presence
     let isOutOfOffice: Bool
+    var mixed: [AccountPresence] = []
     let onSelect: (Presence) -> Void
     let onSelectOutOfOffice: () -> Void
 
     var body: some View {
         Menu {
+            if !mixed.isEmpty {
+                Section("Mixed") {
+                    ForEach(mixed, id: \.account) { entry in
+                        Label {
+                            Text("\(entry.label): \(entry.isOutOfOffice ? "Out of office" : entry.presence.displayName)")
+                        } icon: {
+                            StatusGlyph(presence: entry.presence, isOutOfOffice: entry.isOutOfOffice)
+                        }
+                    }
+                }
+            }
             ForEach(Presence.settableStates, id: \.self) { state in
                 menuButton(for: state)
             }
@@ -40,20 +52,20 @@ struct PresenceMenu: View {
                 // footprint, so the chats section header doesn't grow
                 // taller than the email section header.
                 Text("0").opacity(0)
-                StatusGlyph(presence: presence, isOutOfOffice: isOutOfOffice)
+                StatusGlyph(presence: mixed.isEmpty ? presence : .unknown, isOutOfOffice: isOutOfOffice)
             }
             .font(.subheadline.weight(.semibold))
         }
         .accessibilityLabel(isOutOfOffice
             ? "Out of office"
-            : "Presence: \(presence.displayName)")
+            : "Presence: \(mixed.isEmpty ? presence.displayName : "Mixed")")
         .accessibilityHint("Change your presence")
     }
 
     private func menuButton(for state: Presence) -> some View {
         // Only the presence whose state matches the current value
         // gets the checkmark, and only when OOO isn't the active state.
-        let isSelected = !isOutOfOffice && presence == state
+        let isSelected = mixed.isEmpty && !isOutOfOffice && presence == state
         return Button { onSelect(state) } label: {
             Label {
                 Text(state.displayName + (isSelected ? "  ✓" : ""))

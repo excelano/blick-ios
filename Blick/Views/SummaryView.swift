@@ -180,6 +180,10 @@ struct SummaryView: View {
 
             VStack(spacing: 0) {
                 topBar
+                if workday.isMerged && !workday.accountsNeedingSignIn.isEmpty {
+                    AccountsNeedingSignInBanner(workday: workday)
+                        .padding(.top, 8)
+                }
                 if workday.lastRefreshFailed {
                     failureBanner
                         .padding(.top, 8)
@@ -198,7 +202,7 @@ struct SummaryView: View {
         HStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.footnote)
-            Text("Couldn't reach Microsoft \u{2014} pull to retry")
+            Text(failureText)
                 .font(.footnote.weight(.medium))
             Spacer()
         }
@@ -209,11 +213,22 @@ struct SummaryView: View {
         .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
+    private var failureText: String {
+        let failing = workday.isMerged ? workday.accountsFailingRefresh : []
+        guard !failing.isEmpty else { return "Couldn't reach Microsoft \u{2014} pull to retry" }
+        return "Couldn't reach Microsoft for \(failing.joined(separator: ", ")) \u{2014} pull to retry"
+    }
+
     private var topBar: some View {
         ZStack {
-            Text("Blick")
-                .font(.system(.headline, design: .monospaced))
-                .foregroundStyle(.white)
+            if workday.accounts.accounts.count > 1 {
+                AccountFilter(workday: workday)
+                    .padding(.horizontal, 52)
+            } else {
+                Text("Blick")
+                    .font(.system(.headline, design: .monospaced))
+                    .foregroundStyle(.white)
+            }
 
             HStack {
                 Button {
@@ -242,11 +257,20 @@ struct SummaryView: View {
 
     @ViewBuilder
     private var summaryContent: some View {
-        if let summary = workday.summary {
+        if let account = viewedAccountNeedingSignIn {
+            AccountSignInPrompt(workday: workday, account: account)
+        } else if let summary = workday.summary {
             itemsList(summary: summary)
+        } else if workday.inScope.isEmpty && !workday.accountsNeedingSignIn.isEmpty {
+            EmptyView()
         } else {
             notFetchedState
         }
+    }
+
+    private var viewedAccountNeedingSignIn: Account? {
+        guard !workday.isMerged else { return nil }
+        return workday.accountsNeedingSignIn.first { $0.id == workday.viewed }
     }
 
     private func itemsList(summary: BlickSummary) -> some View {
@@ -275,6 +299,7 @@ struct SummaryView: View {
             if let meeting = activeMeeting {
                 Section {
                     MeetingCard(meeting: meeting,
+                                accountTag: workday.tag(forMeeting: meeting.id),
                                 onTap: { openMeetingInTeams(joinUrl: meeting.joinUrl) },
                                 onRsvp: { response in
                                     Task { await workday.respondToMeeting(response, meetingId: meeting.id) }
@@ -302,6 +327,7 @@ struct SummaryView: View {
                 }
                 ForEach(laterMeetings) { meeting in
                     LaterMeetingRow(meeting: meeting,
+                                    accountTag: workday.tag(forMeeting: meeting.id),
                                     onTap: { openMeetingInTeams(joinUrl: meeting.joinUrl) },
                                     onConflictTap: { conflictTarget = meeting })
                         .listRowSeparator(.hidden)
@@ -402,15 +428,26 @@ struct SummaryView: View {
             .accessibilityHint("Tap to edit")
             PresenceMenu(
                 presence: workday.currentPresence,
-                isOutOfOffice: workday.isOutOfOffice,
+                isOutOfOffice: everyAccountOutOfOffice,
+                mixed: mixedPresences,
                 onSelect: { selection in
                     Task { await workday.setPresence(selection) }
                 },
                 onSelectOutOfOffice: {
-                    Task { await workday.setOutOfOffice(!workday.isOutOfOffice) }
+                    Task { await workday.setOutOfOffice(!everyAccountOutOfOffice) }
                 }
             )
         }
+    }
+
+    private var mixedPresences: [AccountPresence] {
+        if case .mixed(let presences) = workday.presenceAgreement { return presences }
+        return []
+    }
+
+    private var everyAccountOutOfOffice: Bool {
+        let mixed = mixedPresences
+        return mixed.isEmpty ? workday.isOutOfOffice : mixed.allSatisfy(\.isOutOfOffice)
     }
 
     private func bulkActionsMenu(_ summary: BlickSummary) -> some View {
@@ -477,7 +514,8 @@ struct SummaryView: View {
 
     @ViewBuilder
     private func chatRow(_ chat: ChatMessage) -> some View {
-    ChatRow(chat: chat, isStarred: workday.isStarredName(chat.from), onTap: {
+    ChatRow(chat: chat, isStarred: workday.isStarredName(chat.from),
+            accountTag: chat.chatId.flatMap { workday.tag(forChat: $0) }, onTap: {
         #if DEBUG
         log.info("chat tap chatId=\(chat.chatId ?? "nil", privacy: .public)")
         #endif
@@ -537,6 +575,7 @@ struct SummaryView: View {
             email: email,
             isStarred: workday.isStarred(email),
             reminder: workday.reminders[email.id],
+            accountTag: workday.tag(forEmail: email.id),
             matchingMeeting: matchingMeeting,
             onTap: {
                 #if DEBUG

@@ -52,7 +52,8 @@ struct ChatListView: View {
     private func chatList(_ chats: [ChatMessage]) -> some View {
         List {
             ForEach(chats) { chat in
-                ChatRow(chat: chat, isStarred: workday.isStarredName(chat.from), onTap: { openedId = chat.id; previewTarget = .chat(chat) })
+                ChatRow(chat: chat, isStarred: workday.isStarredName(chat.from),
+                        accountTag: chat.chatId.flatMap { workday.tag(forChat: $0) }, onTap: { openedId = chat.id; previewTarget = .chat(chat) })
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))

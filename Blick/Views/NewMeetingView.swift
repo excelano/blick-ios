@@ -21,12 +21,19 @@ struct NewMeetingView: View {
     @State private var loadingSchedules = false
     @State private var schedulesFailed = false
     @State private var noOpening = false
+    @State private var sender: String?
     @FocusState private var attendeesFocused: Bool
 
     private static let durations = [15, 30, 45, 60, 90, 120]
     private static let lookAheadDays = 14
     private static let workdayStartHour = 8
     private static let workdayEndHour = 18
+
+    init(workday: Workday, onClose: @escaping () -> Void) {
+        self.workday = workday
+        self.onClose = onClose
+        _sender = State(initialValue: workday.defaultSenderAccount)
+    }
 
     private var attendees: [String] { EmailAddressValidation.parseList(attendeesText).valid }
     private var invalidAttendees: [String] { EmailAddressValidation.parseList(attendeesText).invalid }
@@ -40,6 +47,15 @@ struct NewMeetingView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if workday.isMerged {
+                    Section {
+                        Picker("From", selection: $sender) {
+                            ForEach(workday.sendingAccounts) { account in
+                                Text(account.address).tag(Optional(account.id))
+                            }
+                        }
+                    }
+                }
                 Section {
                     TextField("Title", text: $subject)
                     Toggle("Teams meeting", isOn: $teams)
@@ -92,7 +108,7 @@ struct NewMeetingView: View {
             .toolbarBackground(.visible, for: .navigationBar)
         }
         .preferredColorScheme(.dark)
-        .task(id: attendees) { await loadSchedules() }
+        .task(id: [sender ?? ""] + attendees) { await loadSchedules() }
         .onChange(of: start) { noOpening = false }
         .background {
             if showContactPicker {
@@ -194,7 +210,7 @@ struct NewMeetingView: View {
     }
 
     private var availabilityRows: [(address: String, name: String, availability: Availability)] {
-        let me = workday.currentUserMail(forAccount: workday.defaultSenderAccount)
+        let me = sender.map { workday.currentUserMail(forAccount: $0) } ?? ""
         let everyone = (me.isEmpty ? [] : [me]) + attendees.filter { $0.caseInsensitiveCompare(me) != .orderedSame }
         return everyone.map { address in
             let name = address.caseInsensitiveCompare(me) == .orderedSame ? "You" : address
@@ -218,7 +234,7 @@ struct NewMeetingView: View {
         schedulesFailed = false
         do {
             let found = try await workday.freeBusy(for: attendees, from: windowStart, to: windowEnd,
-                                                   account: workday.defaultSenderAccount)
+                                                   account: sender)
             guard !Task.isCancelled else { return }
             schedules = found
         } catch {
@@ -257,7 +273,7 @@ struct NewMeetingView: View {
             try await workday.scheduleMeeting(subject: subject.trimmingCharacters(in: .whitespacesAndNewlines),
                                             notes: notes, start: start, end: end,
                                             attendees: attendees, teams: teams,
-                                            from: workday.defaultSenderAccount)
+                                            from: sender)
             onClose()
         } catch {
             errorMessage = "Couldn't create the meeting. Check your connection and try again."

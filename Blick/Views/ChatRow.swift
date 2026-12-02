@@ -9,6 +9,7 @@ import SwiftUI
 struct ChatRow: View {
     let chat: ChatMessage
     var isStarred: Bool = false
+    var accountTag: String? = nil
     let onTap: () -> Void
 
     @Environment(\.solarClock) private var solarClock
@@ -29,6 +30,9 @@ struct ChatRow: View {
                                 .font(.caption)
                                 .foregroundStyle(Brand.accent)
                                 .accessibilityLabel("Starred sender")
+                        }
+                        if let accountTag {
+                            AccountTag(label: accountTag)
                         }
                         Spacer()
                         Text(relativeTime(chat.sent, clock: solarClock))

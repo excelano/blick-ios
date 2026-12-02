@@ -122,6 +122,7 @@ struct EmailListView: View {
                     email: email,
                     isStarred: workday.isStarred(email),
                     reminder: workday.reminders[email.id],
+                    accountTag: workday.tag(forEmail: email.id),
                     matchingMeeting: matchingMeeting,
                     onTap: { openedId = email.id; previewTarget = .email(email) },
                     onRsvp: { response in

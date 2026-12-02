@@ -4,7 +4,6 @@
 // Built with AI assistance (Claude, Anthropic)
 
 import BlickKit
-import MSAL
 import SwiftUI
 
 struct ContentView: View {
@@ -41,6 +40,7 @@ private struct SignInView: View {
     @State private var isSigningIn = false
     @State private var errorMessage: String?
     @State private var showSettings = false
+    @State private var showCustomRegistration = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -82,6 +82,10 @@ private struct SignInView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
                 .disabled(isSigningIn)
+                Button("Use a custom registration") { showCustomRegistration = true }
+                    .font(.system(.footnote, design: .monospaced))
+                    .foregroundStyle(Brand.accent)
+                    .disabled(isSigningIn)
                 if let errorMessage {
                     Text(.init(errorMessage))
                         .font(.system(.caption, design: .monospaced))
@@ -100,24 +104,28 @@ private struct SignInView: View {
         .sheet(isPresented: $showSettings) {
             SettingsView(workday: workday)
         }
+        .sheet(isPresented: $showCustomRegistration) {
+            AddAccountSheet(
+                accounts: workday.accounts,
+                title: "Custom Registration",
+                clientID: UserDefaults.standard.string(forKey: AppStorageKey.customClientID) ?? "",
+                tenantID: UserDefaults.standard.string(forKey: AppStorageKey.customTenantID) ?? "")
+        }
     }
 
     private func signIn() {
+        guard !isSigningIn else { return }
         isSigningIn = true
         errorMessage = nil
         Task {
             do {
-                _ = try await workday.accounts.add(
-                    clientID: UserDefaults.standard.string(forKey: AppStorageKey.customClientID) ?? "",
-                    tenantID: UserDefaults.standard.string(forKey: AppStorageKey.customTenantID) ?? "")
-            } catch let error as NSError where error.domain == MSALErrorDomain
-                        && error.code == MSALError.userCanceled.rawValue {
+                _ = try await workday.accounts.add(clientID: "", tenantID: "")
             } catch {
                 #if DEBUG
                 let ns = error as NSError
                 print("[Blick AuthError] domain=\(ns.domain) code=\(ns.code) localized=\(ns.localizedDescription) userInfo=\(ns.userInfo)")
                 #endif
-                errorMessage = error.localizedDescription
+                errorMessage = signInFailureText(error)
             }
             isSigningIn = false
         }

@@ -91,6 +91,7 @@ struct AgendaView: View {
                     ForEach(day.meetings) { meeting in
                         LaterMeetingRow(
                             meeting: meeting,
+                            accountTag: workday.tag(forMeeting: meeting.id),
                             onTap: { openMeetingInTeams(joinUrl: meeting.joinUrl) },
                             onConflictTap: { conflictTarget = meeting },
                             isPast: meeting.end <= clockTick

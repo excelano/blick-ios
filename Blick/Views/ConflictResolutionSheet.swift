@@ -33,6 +33,7 @@ struct ConflictResolutionSheet: View {
                            meeting.responseStatus != .declined {
                             ConflictMeetingRow(
                                 meeting: meeting,
+                                accountTag: workday.tag(forMeeting: meeting.id),
                                 onRsvp: { response in
                                     if response == .declined {
                                         trackedIds.removeAll { $0 == meeting.id }
@@ -94,15 +95,22 @@ struct ConflictResolutionSheet: View {
 
 struct ConflictMeetingRow: View {
     let meeting: Meeting
+    var accountTag: String? = nil
     let onRsvp: (MeetingResponse) -> Void
     let onDelete: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(meeting.subject)
-                .font(.headline)
-                .foregroundStyle(.white)
-                .lineLimit(2)
+            HStack(alignment: .firstTextBaseline) {
+                Text(meeting.subject)
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                Spacer(minLength: 8)
+                if let accountTag {
+                    AccountTag(label: accountTag)
+                }
+            }
             Text("\(formatTimeOfDay(meeting.start)) \u{2013} \(formatTimeOfDay(meeting.end))")
                 .font(.subheadline)
                 .foregroundStyle(Brand.accent)

@@ -65,6 +65,7 @@ final class Workday {
     private var combinedUndo: Inbox.UndoableBulkAction?
     private var ownTransientMessage: Inbox.TransientMessage?
     private var lastSender: String?
+    private(set) var signingIn: String?
 
     @ObservationIgnored private var publishScheduled = false
     @ObservationIgnored private var changeCount = 0
@@ -187,6 +188,10 @@ final class Workday {
     }
 
     var lastRefreshFailed: Bool { inScope.contains { $0.lastRefreshFailed } }
+
+    var accountsFailingRefresh: [String] {
+        inScope.filter(\.lastRefreshFailed).map { accounts.label(for: $0.accountID) }
+    }
 
     var pendingUndo: Inbox.UndoableBulkAction? {
         (inScope.map(\.pendingUndo) + [combinedUndo])
@@ -593,6 +598,9 @@ final class Workday {
 
     func signIn(_ id: String) async throws {
         guard let session = accounts.sessions[id] else { throw WorkdayError.ownerNotFound }
+        guard signingIn == nil else { return }
+        signingIn = id
+        defer { signingIn = nil }
         try await session.signIn()
         let opened = syncInboxes()
         if !opened.isEmpty { await refresh(opened) }
@@ -869,6 +877,10 @@ final class Workday {
         let inbox = try requireSender(account)
         try await inbox.startChat(withEmails: emails, message: message)
         setLastSender(inbox.accountID)
+    }
+
+    func startChat(replyingTo emailId: String, withEmails emails: [String], message: String) async throws {
+        try await requireRoute(owner(ofEmail: emailId)).startChat(withEmails: emails, message: message)
     }
 
     func scheduleMeeting(subject: String, notes: String, start: Date, end: Date,

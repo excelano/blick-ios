@@ -109,9 +109,11 @@ struct ComposeView: View {
         let initial: Channel
         if case .reply(let reply) = mode { initial = reply.source } else { initial = .chat }
         _channel = State(initialValue: initial)
+        _fromAccount = State(initialValue: workday.defaultSenderAccount)
     }
 
     @State private var channel: Channel
+    @State private var fromAccount: String?
     @State private var toText = ""
     @State private var ccText = ""
     @State private var bccText = ""
@@ -409,6 +411,10 @@ struct ComposeView: View {
             suggestionList(for: .to)
             Divider().overlay(Brand.bgDarker)
         case .newMessage:
+            if workday.isMerged {
+                fromRow
+                fieldDivider
+            }
             recipientRow(label: "To", text: $toText, field: .to, showsDisclosure: emailFieldsShown)
             suggestionList(for: .to)
             if emailFieldsShown {
@@ -472,20 +478,20 @@ struct ComposeView: View {
         return "\(listPhrase(dropped)) won't be sent in a Teams chat."
     }
 
+    private var senderAccount: String? {
+        if case .reply(let reply) = mode, reply.source == .email {
+            return reply.emailId.flatMap { workday.account(ofEmail: $0) }
+        }
+        return fromAccount
+    }
+
     /// The addresses a Teams chat likely can't reach — recipients (new message)
     /// or the email sender (cross-channel reply) whose domain isn't the org's.
     /// A warning, not a block: an in-tenant guest carries an outside domain but
     /// is still chattable, so we flag and let the send proceed with Graph as the
     /// final word. Empty before `/me` loads (no org domain to judge against).
-    private var senderAccount: String? {
-        if case .reply(let reply) = mode, reply.source == .email, let emailId = reply.emailId {
-            return workday.account(ofEmail: emailId)
-        }
-        return workday.defaultSenderAccount
-    }
-
     private var offOrgAddresses: [String] {
-        let org = workday.currentUserDomain(forAccount: senderAccount)
+        let org = senderAccount.flatMap { workday.currentUserDomain(forAccount: $0) }
         switch mode {
         case .newMessage where channel == .chat:
             return EmailAddressValidation.offDomainRecipients(in: toText, orgDomain: org)
@@ -514,6 +520,42 @@ struct ComposeView: View {
     }
 
     // MARK: Fields
+
+    private var fromRow: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("From")
+                .font(.subheadline)
+                .foregroundStyle(Brand.textMuted)
+                .fixedSize()
+            Menu {
+                Picker("From", selection: $fromAccount) {
+                    ForEach(workday.sendingAccounts) { account in
+                        Text(account.address).tag(Optional(account.id))
+                    }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(fromAddress)
+                        .font(.subheadline)
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Brand.textMuted)
+                }
+            }
+            .disabled(isSending)
+            .accessibilityLabel("From \(fromAddress)")
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+    }
+
+    private var fromAddress: String {
+        workday.sendingAccounts.first { $0.id == fromAccount }?.address ?? "Choose an account"
+    }
 
     private func recipientRow(label: String, text: Binding<String>,
                               field: Field, showsDisclosure: Bool = false) -> some View {
@@ -833,14 +875,14 @@ struct ComposeView: View {
             } else {
                 // Cross-channel: email→chat only. Prefix the sender's message
                 // with a one-line reference so the chat carries the email's context.
-                guard let address = reply.senderAddress, !address.isEmpty else {
+                guard let emailId = reply.emailId, let address = reply.senderAddress, !address.isEmpty else {
                     throw GraphError.invalidResponse
                 }
                 #if DEBUG
                 log.info("reply cross email->chat: to=1")
                 #endif
                 let message = "Re: \(reply.reference)\n\n\(bodyText)"
-                try await workday.startChat(withEmails: [address], message: message, from: senderAccount)
+                try await workday.startChat(replyingTo: emailId, withEmails: [address], message: message)
             }
             isSending = false
             (onSent ?? onClose)()
@@ -856,6 +898,7 @@ struct ComposeView: View {
     /// A chat to an out-of-org address is the likely-culprit failure, so name
     /// it rather than dump the raw Graph error.
     private func sendFailureMessage(_ error: Error) -> String {
+        if let error = error as? WorkdayError { return error.localizedDescription }
         if channel == .chat, !offOrgAddresses.isEmpty {
             return "Couldn't start the chat — \(listPhrase(offOrgAddresses)) may not be on Teams in your organization."
         }

@@ -13,6 +13,7 @@ struct EmailRow: View {
     /// Settings; the menu's Star/Unstar item is the control.
     var isStarred: Bool = false
     var reminder: Date? = nil
+    var accountTag: String? = nil
     /// Set when this email is a meeting invitation AND the underlying
     /// meeting is in our current summary window. Drives the inline
     /// RSVP buttons and the subject-line conflict triangle. Nil for
@@ -60,6 +61,9 @@ struct EmailRow: View {
                                 .font(.caption)
                                 .foregroundStyle(Brand.accent)
                                 .accessibilityLabel("Reminder set")
+                        }
+                        if let accountTag {
+                            AccountTag(label: accountTag)
                         }
                         Spacer()
                         Text(relativeTime(email.received, clock: solarClock))

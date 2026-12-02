@@ -77,8 +77,11 @@ extension MSALPublicClientApplication {
     @MainActor
     func acquireTokenInteractively(loginHint: String?, promptType: MSALPromptType) async throws -> MSALResult {
         guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-              let viewController = scene.keyWindow?.rootViewController else {
+              var viewController = scene.keyWindow?.rootViewController else {
             throw AuthError.noViewController
+        }
+        while let presented = viewController.presentedViewController, !presented.isBeingDismissed {
+            viewController = presented
         }
         let webviewParams = MSALWebviewParameters(authPresentationViewController: viewController)
         let params = MSALInteractiveTokenParameters(

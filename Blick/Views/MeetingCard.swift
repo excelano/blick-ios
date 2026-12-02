@@ -8,6 +8,7 @@ import SwiftUI
 
 struct MeetingCard: View {
     let meeting: Meeting
+    var accountTag: String? = nil
     let onTap: () -> Void
     let onRsvp: (MeetingResponse) -> Void
     let onConflictTap: () -> Void
@@ -31,6 +32,9 @@ struct MeetingCard: View {
                                 .foregroundStyle(highlight ? .orange : Brand.accent)
                             MeetingTimeLabel(start: meeting.start, end: meeting.end, color: Brand.textMuted)
                             Spacer()
+                            if let accountTag {
+                                AccountTag(label: accountTag)
+                            }
                         }
                         Text(meeting.subject)
                             .font(.headline)
