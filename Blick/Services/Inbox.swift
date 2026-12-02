@@ -640,6 +640,10 @@ final class Inbox {
         recomputeConflicts()
     }
 
+    func meetings(from start: Date, to end: Date) async throws -> [Meeting] {
+        try await graphClient.eventsInRange(start: start, end: end)
+    }
+
     func scheduleMeeting(subject: String, notes: String, start: Date, end: Date,
                          attendees: [String], teams: Bool) async throws {
         #if DEBUG
