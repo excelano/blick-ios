@@ -47,6 +47,28 @@ struct OwnerMemoryTests {
         #expect(!memory.isForgotten("never-seen"))
     }
 
+    @Test func tombstonesBeyondTheLimitDropTheOldestRemovalFirst() {
+        var memory = OwnerMemory<String>(tombstoneLimit: 3)
+        memory.record([(account: "a", keys: ["a1", "a2"]), (account: "b", keys: ["b1", "b2"])])
+        memory.forget(account: "a")
+        memory.forget(account: "b")
+        #expect(memory.isForgotten("b1"))
+        #expect(memory.isForgotten("b2"))
+        #expect([memory.isForgotten("a1"), memory.isForgotten("a2")].filter { $0 }.count == 1)
+        memory.record([(account: "c", keys: ["c1", "c2", "c3"])])
+        memory.forget(account: "c")
+        #expect(["a1", "a2", "b1", "b2"].allSatisfy { !memory.isForgotten($0) })
+        #expect(["c1", "c2", "c3"].allSatisfy { memory.isForgotten($0) })
+    }
+
+    @Test func tombstonesWithinTheLimitAllStay() {
+        var memory = OwnerMemory<String>()
+        let keys = (0..<1_000).map { "k\($0)" }
+        memory.record([(account: "a", keys: keys)])
+        memory.forget(account: "a")
+        #expect(keys.allSatisfy { memory.isForgotten($0) })
+    }
+
     @Test func recordingAForgottenKeyAgainGivesItAnOwner() {
         var memory = OwnerMemory<String>()
         memory.record([(account: "a", keys: ["x"])])
