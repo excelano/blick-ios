@@ -13,7 +13,7 @@ import SwiftUI
 /// read) and its `@State` resets between selections. Shows a placeholder
 /// when nothing is selected.
 struct SummaryDetailPane: View {
-    var inbox: Inbox
+    var workday: Workday
     let target: MessagePreviewTarget?
     /// Forwarded to `MessagePreviewSheet` so RSVP / Mark Unread / Reply Sent
     /// clear the selection back to the placeholder. SwiftUI's
@@ -25,7 +25,7 @@ struct SummaryDetailPane: View {
         ZStack {
             Brand.bg.ignoresSafeArea()
             if let target {
-                MessagePreviewSheet(inbox: inbox, target: target, onClose: onClose)
+                MessagePreviewSheet(workday: workday, target: target, onClose: onClose)
                     .id(target.id)
             } else {
                 placeholder

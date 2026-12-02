@@ -5,7 +5,7 @@ import BlickKit
 import SwiftUI
 
 struct NewMeetingView: View {
-    var inbox: Inbox
+    var workday: Workday
     let onClose: () -> Void
 
     @State private var subject = ""
@@ -152,7 +152,7 @@ struct NewMeetingView: View {
         let token = RecipientSuggest.activeToken(in: attendeesText)
         guard !token.isEmpty else { return [] }
         let chosen = Set(attendees.map { $0.lowercased() })
-        return RecipientSuggest.matches(for: token, in: inbox.recipientSuggestions())
+        return RecipientSuggest.matches(for: token, in: workday.recipientSuggestions())
             .filter { !chosen.contains($0.address.lowercased()) }
     }
 
@@ -194,7 +194,7 @@ struct NewMeetingView: View {
     }
 
     private var availabilityRows: [(address: String, name: String, availability: Availability)] {
-        let me = inbox.currentUserMail
+        let me = workday.currentUserMail(forAccount: workday.defaultSenderAccount)
         let everyone = (me.isEmpty ? [] : [me]) + attendees.filter { $0.caseInsensitiveCompare(me) != .orderedSame }
         return everyone.map { address in
             let name = address.caseInsensitiveCompare(me) == .orderedSame ? "You" : address
@@ -217,7 +217,8 @@ struct NewMeetingView: View {
         loadingSchedules = true
         schedulesFailed = false
         do {
-            let found = try await inbox.freeBusy(for: attendees, from: windowStart, to: windowEnd)
+            let found = try await workday.freeBusy(for: attendees, from: windowStart, to: windowEnd,
+                                                   account: workday.defaultSenderAccount)
             guard !Task.isCancelled else { return }
             schedules = found
         } catch {
@@ -253,9 +254,10 @@ struct NewMeetingView: View {
         isSending = true
         errorMessage = nil
         do {
-            try await inbox.scheduleMeeting(subject: subject.trimmingCharacters(in: .whitespacesAndNewlines),
+            try await workday.scheduleMeeting(subject: subject.trimmingCharacters(in: .whitespacesAndNewlines),
                                             notes: notes, start: start, end: end,
-                                            attendees: attendees, teams: teams)
+                                            attendees: attendees, teams: teams,
+                                            from: workday.defaultSenderAccount)
             onClose()
         } catch {
             errorMessage = "Couldn't create the meeting. Check your connection and try again."

@@ -15,7 +15,7 @@ import SwiftUI
 /// can't land after a newer keystroke has moved on — the source is the network,
 /// so unlike the composer's local type-ahead this race is real.
 struct EmailListView: View {
-    var inbox: Inbox
+    var workday: Workday
     let onClose: () -> Void
 
     @State private var query = ""
@@ -48,11 +48,11 @@ struct EmailListView: View {
     }
 
     private var isStarredFilterActive: Bool {
-        starredOnly && !inbox.starredSenders.isEmpty
+        starredOnly && !workday.starredSenders.isEmpty
     }
 
     private func filtered(_ emails: [Email]) -> [Email] {
-        isStarredFilterActive ? emails.filter { inbox.isStarred($0) } : emails
+        isStarredFilterActive ? emails.filter { workday.isStarred($0) } : emails
     }
 
     var body: some View {
@@ -71,7 +71,7 @@ struct EmailListView: View {
                 }
             }
             .browseListChrome(title: "Email", onClose: onClose)
-            .starredFilterToggle($starredOnly, available: !inbox.starredSenders.isEmpty)
+            .starredFilterToggle($starredOnly, available: !workday.starredSenders.isEmpty)
         }
         .searchable(text: $query, prompt: "Search all mail")
         .onChange(of: query) { _, newValue in
@@ -79,20 +79,20 @@ struct EmailListView: View {
         }
         .task { await loadInbox() }
         .preferredColorScheme(.dark)
-        .messagePreviewSheet(inbox: inbox, target: $previewTarget, onDismiss: markOpenedRead)
+        .messagePreviewSheet(workday: workday, target: $previewTarget, onDismiss: markOpenedRead)
         .sheet(item: $moveTarget) { email in
-            MoveToFolderSheet(inbox: inbox, email: email,
+            MoveToFolderSheet(workday: workday, email: email,
                               onClose: { dropLocal(email.id); moveTarget = nil })
         }
         // The restored message comes back under a new id, so the browse
         // rows are refetched rather than patched.
-        .inboxBanners(inbox, onUndone: { await loadInbox() })
+        .inboxBanners(workday, onUndone: { await loadInbox() })
     }
 
     private func loadInbox() async {
         do {
-            inboxEmails = try await inbox.recentInbox()
-            hasOlder = inboxEmails.count >= inbox.recentPageSize
+            inboxEmails = try await workday.recentInbox()
+            hasOlder = inboxEmails.count >= workday.recentPageSize
             inboxLoaded = true
         } catch {
             inboxFailed = true
@@ -104,10 +104,10 @@ struct EmailListView: View {
         loadingOlder = true
         olderFailed = false
         do {
-            let page = try await inbox.recentInbox(before: oldest)
+            let page = try await workday.recentInbox(before: oldest)
             let known = Set(inboxEmails.map(\.id))
             inboxEmails += page.filter { !known.contains($0.id) }
-            hasOlder = page.count >= inbox.recentPageSize
+            hasOlder = page.count >= workday.recentPageSize
         } catch {
             olderFailed = true
         }
@@ -117,16 +117,16 @@ struct EmailListView: View {
     private func emailList(_ emails: [Email]) -> some View {
         List {
             ForEach(emails) { email in
-                let matchingMeeting = email.isInvite ? inbox.meetingMatching(email) : nil
+                let matchingMeeting = email.isInvite ? workday.meetingMatching(email) : nil
                 EmailRow(
                     email: email,
-                    isStarred: inbox.isStarred(email),
-                    reminder: inbox.reminders[email.id],
+                    isStarred: workday.isStarred(email),
+                    reminder: workday.reminders[email.id],
                     matchingMeeting: matchingMeeting,
                     onTap: { openedId = email.id; previewTarget = .email(email) },
                     onRsvp: { response in
                         if let id = matchingMeeting?.id {
-                            Task { await inbox.respondToMeeting(response, meetingId: id) }
+                            Task { await workday.respondToMeeting(response, meetingId: id) }
                         }
                     },
                     onConflictTap: {}
@@ -151,19 +151,19 @@ struct EmailListView: View {
                 .contextMenu {
                     if !email.fromAddress.isEmpty {
                         Button {
-                            if inbox.isStarred(email) {
-                                inbox.unstar(address: email.fromAddress)
+                            if workday.isStarred(email) {
+                                workday.unstar(email)
                             } else {
-                                inbox.star(email)
+                                workday.star(email)
                             }
                         } label: {
-                            Label(inbox.isStarred(email) ? "Unstar sender" : "Star sender",
-                                  systemImage: inbox.isStarred(email) ? "star.slash" : "star")
+                            Label(workday.isStarred(email) ? "Unstar sender" : "Star sender",
+                                  systemImage: workday.isStarred(email) ? "star.slash" : "star")
                         }
                     }
-                    emailReminderMenu(for: email, inbox: inbox)
+                    emailReminderMenu(for: email, workday: workday)
                     Divider()
-                    emailDispositionMenu(for: email, inbox: inbox,
+                    emailDispositionMenu(for: email, workday: workday,
                                          onMove: { moveTarget = $0 },
                                          onDisposed: { dropLocal(email.id) })
                 }
@@ -187,7 +187,7 @@ struct EmailListView: View {
         updateLocal(email.id) { $0.with(isRead: target) }
         Task {
             do {
-                try await inbox.setEmailReadFromBrowse(target, emailId: email.id, wasUnread: !email.isRead)
+                try await workday.setEmailReadFromBrowse(target, emailId: email.id, wasUnread: !email.isRead)
             } catch {
                 updateLocal(email.id) { $0.with(isRead: !target) }
             }
@@ -199,7 +199,7 @@ struct EmailListView: View {
         updateLocal(email.id) { $0.with(isFlagged: flagged) }
         Task {
             do {
-                try await inbox.setEmailFlaggedFromBrowse(flagged, emailId: email.id)
+                try await workday.setEmailFlaggedFromBrowse(flagged, emailId: email.id)
             } catch {
                 updateLocal(email.id) { $0.with(isFlagged: !flagged) }
             }
@@ -245,7 +245,7 @@ struct EmailListView: View {
         try? await Task.sleep(for: .milliseconds(300))
         guard mine == generation else { return }
         do {
-            let found = try await inbox.searchEmails(trimmed)
+            let found = try await workday.searchEmails(trimmed)
             guard mine == generation else { return }
             results = found
             isSearching = false

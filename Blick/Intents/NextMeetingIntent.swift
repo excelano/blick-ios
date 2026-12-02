@@ -17,13 +17,13 @@ struct NextMeetingIntent: AppIntent {
     static var description = IntentDescription("Check your next meeting today.")
     static var openAppWhenRun = false
 
-    @Dependency var inbox: Inbox
+    @Dependency var workday: Workday
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        try await inbox.refreshForIntent()
+        try await workday.refreshForIntent()
 
-        let dialog: IntentDialog = "\(IntentSpeech.nextMeeting(inbox.nextMeeting))"
+        let dialog: IntentDialog = "\(IntentSpeech.nextMeeting(workday.totals.nextMeeting))"
         return .result(dialog: dialog)
     }
 }

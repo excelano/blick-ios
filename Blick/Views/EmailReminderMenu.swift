@@ -6,26 +6,26 @@ import SwiftUI
 
 @MainActor
 @ViewBuilder
-func emailReminderMenu(for email: Email, inbox: Inbox) -> some View {
+func emailReminderMenu(for email: Email, workday: Workday) -> some View {
     Menu {
         ForEach(ReminderPreset.available(at: .now), id: \.preset) { option in
             Button {
-                Task { await inbox.remind(email, at: option.date) }
+                Task { await workday.remind(email, at: option.date) }
             } label: {
                 Text(option.preset.title)
                 Text(option.date.formatted(.dateTime.weekday(.abbreviated).hour().minute()))
             }
         }
-        if inbox.reminders[email.id] != nil {
+        if workday.reminders[email.id] != nil {
             Divider()
             Button(role: .destructive) {
-                Task { await inbox.cancelReminder(emailId: email.id) }
+                Task { await workday.cancelReminder(emailId: email.id) }
             } label: {
                 Label("Cancel reminder", systemImage: "bell.slash")
             }
         }
     } label: {
-        if let date = inbox.reminders[email.id] {
+        if let date = workday.reminders[email.id] {
             Label("Reminder \(date.formatted(.dateTime.weekday(.abbreviated).hour().minute()))",
                   systemImage: "bell.badge")
         } else {

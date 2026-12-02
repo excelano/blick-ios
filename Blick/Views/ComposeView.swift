@@ -30,7 +30,7 @@ private let log = Logger(subsystem: "com.excelano.checkin", category: "compose")
 /// `onSent` if set, else `onClose`; failure surfaces the error inline and
 /// leaves everything typed for a retry.
 struct ComposeView: View {
-    var inbox: Inbox
+    var workday: Workday
     /// Dismiss without sending — the Cancel button (sheet) or Back button
     /// (inline reply, returning to the preview underneath).
     let onClose: () -> Void
@@ -98,9 +98,9 @@ struct ComposeView: View {
     /// reply defaults to its source channel.
     enum Channel { case chat, email }
 
-    init(inbox: Inbox, onClose: @escaping () -> Void, onSent: (() -> Void)? = nil,
+    init(workday: Workday, onClose: @escaping () -> Void, onSent: (() -> Void)? = nil,
          mode: Mode = .newMessage, presentation: Presentation = .sheet) {
-        self.inbox = inbox
+        self.workday = workday
         self.onClose = onClose
         self.onSent = onSent
         self.mode = mode
@@ -262,7 +262,7 @@ struct ComposeView: View {
         guard !RecipientSuggest.activeToken(in: current).isEmpty else { return [] }
         let chosen = Set(EmailAddressValidation.parseList(current).valid.map { $0.lowercased() })
         return RecipientSuggest
-            .matches(for: RecipientSuggest.activeToken(in: current), in: inbox.recipientSuggestions())
+            .matches(for: RecipientSuggest.activeToken(in: current), in: workday.recipientSuggestions())
             .filter { !chosen.contains($0.address.lowercased()) }
     }
 
@@ -477,8 +477,15 @@ struct ComposeView: View {
     /// A warning, not a block: an in-tenant guest carries an outside domain but
     /// is still chattable, so we flag and let the send proceed with Graph as the
     /// final word. Empty before `/me` loads (no org domain to judge against).
+    private var senderAccount: String? {
+        if case .reply(let reply) = mode, reply.source == .email, let emailId = reply.emailId {
+            return workday.account(ofEmail: emailId)
+        }
+        return workday.defaultSenderAccount
+    }
+
     private var offOrgAddresses: [String] {
-        let org = inbox.currentUserDomain
+        let org = workday.currentUserDomain(forAccount: senderAccount)
         switch mode {
         case .newMessage where channel == .chat:
             return EmailAddressValidation.offDomainRecipients(in: toText, orgDomain: org)
@@ -762,22 +769,23 @@ struct ComposeView: View {
                 #if DEBUG
                 log.info("compose chat: to=\(to.valid.count)")
                 #endif
-                try await inbox.startChat(withEmails: to.valid, message: bodyText)
+                try await workday.startChat(withEmails: to.valid, message: bodyText, from: senderAccount)
             case .newMessage:
                 #if DEBUG
                 log.info("compose send: to=\(to.valid.count) cc=\(cc.valid.count) bcc=\(bcc.valid.count)")
                 #endif
-                try await inbox.sendNewEmail(
+                try await workday.sendNewEmail(
                     subject: subject.trimmingCharacters(in: .whitespacesAndNewlines),
                     body: bodyText,
                     to: to.valid, cc: cc.valid, bcc: bcc.valid,
-                    attachments: outgoingAttachments
+                    attachments: outgoingAttachments,
+                    from: senderAccount
                 )
             case .forward(let emailId, _):
                 #if DEBUG
                 log.info("compose forward: id=\(emailId, privacy: .public) to=\(to.valid.count)")
                 #endif
-                try await inbox.forwardEmail(
+                try await workday.forwardEmail(
                     emailId: emailId,
                     comment: bodyText,
                     to: to.valid,
@@ -813,14 +821,14 @@ struct ComposeView: View {
                     #if DEBUG
                     log.info("reply email: id=\(id, privacy: .public)")
                     #endif
-                    try await inbox.replyAllToEmail(emailId: id, comment: bodyText,
+                    try await workday.replyAllToEmail(emailId: id, comment: bodyText,
                                                     attachments: outgoingAttachments)
                 case .chat:
                     guard let id = reply.chatId else { throw GraphError.invalidResponse }
                     #if DEBUG
                     log.info("reply chat: id=\(id, privacy: .public)")
                     #endif
-                    try await inbox.sendChatMessage(chatId: id, content: bodyText)
+                    try await workday.sendChatMessage(chatId: id, content: bodyText)
                 }
             } else {
                 // Cross-channel: email→chat only. Prefix the sender's message
@@ -832,7 +840,7 @@ struct ComposeView: View {
                 log.info("reply cross email->chat: to=1")
                 #endif
                 let message = "Re: \(reply.reference)\n\n\(bodyText)"
-                try await inbox.startChat(withEmails: [address], message: message)
+                try await workday.startChat(withEmails: [address], message: message, from: senderAccount)
             }
             isSending = false
             (onSent ?? onClose)()

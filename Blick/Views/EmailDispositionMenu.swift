@@ -26,11 +26,11 @@ import SwiftUI
 @MainActor
 @ViewBuilder
 func emailDispositionMenu(for email: Email,
-                          inbox: Inbox,
+                          workday: Workday,
                           onMove: @escaping (Email) -> Void,
                           onDisposed: @escaping () -> Void = {}) -> some View {
     Button {
-        Task { await inbox.archiveEmail(email); onDisposed() }
+        Task { await workday.archiveEmail(email); onDisposed() }
     } label: {
         Label("Archive", systemImage: "archivebox")
     }
@@ -40,7 +40,7 @@ func emailDispositionMenu(for email: Email,
         Label("Move to…", systemImage: "folder")
     }
     Button(role: .destructive) {
-        Task { await inbox.deleteEmail(email); onDisposed() }
+        Task { await workday.deleteEmail(email); onDisposed() }
     } label: {
         Label("Delete", systemImage: "trash")
     }

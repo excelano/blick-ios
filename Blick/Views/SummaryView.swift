@@ -12,8 +12,7 @@ private let log = Logger(subsystem: "com.excelano.checkin", category: "summary")
 #endif
 
 struct SummaryView: View {
-    var inbox: Inbox
-    var authService: AuthService
+    var workday: Workday
 
     @State private var showSettings = false
     @State private var showCompose = false
@@ -51,8 +50,13 @@ struct SummaryView: View {
     private var isRegularWidth: Bool { horizontalSizeClass == .regular }
 
     private func openRoutedEmail() {
-        guard let email = NotificationRouter.shared.emailToOpen else { return }
+        guard let routed = NotificationRouter.shared.emailToOpen else { return }
         NotificationRouter.shared.emailToOpen = nil
+        let email = routed.email
+        if let account = routed.account {
+            workday.adopt(emailId: email.id, account: account)
+            if !workday.isMerged { workday.viewed = account }
+        }
         let covered = showEmailList || showChatList || showAgenda || showCompose || showSettings
             || showNewMeeting || previewTarget != nil
         showEmailList = false
@@ -76,7 +80,7 @@ struct SummaryView: View {
                         .toolbar(.hidden, for: .navigationBar)
                 } detail: {
                     SummaryDetailPane(
-                        inbox: inbox,
+                        workday: workday,
                         target: previewTarget,
                         onClose: { previewTarget = nil }
                     )
@@ -86,7 +90,7 @@ struct SummaryView: View {
                 panel
                     .sheet(item: $previewTarget) { target in
                         MessagePreviewSheet(
-                            inbox: inbox,
+                            workday: workday,
                             target: target,
                             onClose: { previewTarget = nil }
                         )
@@ -95,48 +99,48 @@ struct SummaryView: View {
         }
         .preferredColorScheme(.dark)
         .sheet(isPresented: $showSettings) {
-            SettingsView(authService: authService, inbox: inbox)
+            SettingsView(workday: workday)
         }
         .sheet(isPresented: $showCompose) {
-            ComposeView(inbox: inbox, onClose: { showCompose = false })
+            ComposeView(workday: workday, onClose: { showCompose = false })
         }
         .sheet(isPresented: $showEmailList) {
-            EmailListView(inbox: inbox, onClose: { showEmailList = false })
+            EmailListView(workday: workday, onClose: { showEmailList = false })
         }
         .sheet(isPresented: $showChatList) {
-            ChatListView(inbox: inbox, onClose: { showChatList = false })
+            ChatListView(workday: workday, onClose: { showChatList = false })
         }
         .sheet(isPresented: $showAgenda) {
-            AgendaView(inbox: inbox, onClose: { showAgenda = false })
+            AgendaView(workday: workday, onClose: { showAgenda = false })
         }
         .sheet(isPresented: $showNewMeeting) {
-            NewMeetingView(inbox: inbox, onClose: { showNewMeeting = false })
+            NewMeetingView(workday: workday, onClose: { showNewMeeting = false })
         }
         .sheet(item: $moveTarget) { email in
-            MoveToFolderSheet(inbox: inbox, email: email, onClose: { moveTarget = nil })
+            MoveToFolderSheet(workday: workday, email: email, onClose: { moveTarget = nil })
         }
         .sheet(item: $forwardEmail) { email in
             ComposeView(
-                inbox: inbox,
+                workday: workday,
                 onClose: { forwardEmail = nil },
                 mode: .forward(emailId: email.id, subject: email.subject)
             )
         }
         .sheet(isPresented: $showCustomMessageSheet) {
             CustomMessageSheet(
-                initialMessage: inbox.customStatusMessage,
+                initialMessage: workday.customStatusMessage,
                 onSave: { text in
-                    Task { await inbox.setCustomStatusMessage(text) }
+                    Task { await workday.setCustomStatusMessage(text) }
                 },
                 onClear: {
-                    Task { await inbox.setCustomStatusMessage("") }
+                    Task { await workday.setCustomStatusMessage("") }
                 }
             )
         }
         .sheet(item: $conflictTarget) { target in
-            ConflictResolutionSheet(inbox: inbox, primaryMeetingId: target.id)
+            ConflictResolutionSheet(workday: workday, primaryMeetingId: target.id)
         }
-        .onChange(of: NotificationRouter.shared.emailToOpen?.id, initial: true) {
+        .onChange(of: NotificationRouter.shared.emailToOpen?.email.id, initial: true) {
             openRoutedEmail()
         }
         .task {
@@ -154,9 +158,9 @@ struct SummaryView: View {
         // the split view shows a real reader instead of the empty state. Runs
         // once the sample summary is loaded; iPhone (compact) is left on the
         // list, since there the preview is a sheet.
-        .task(id: inbox.summary != nil) {
+        .task(id: workday.summary != nil) {
             guard DemoMode.isActive, isRegularWidth, previewTarget == nil,
-                  let email = inbox.summary?.emails.first else { return }
+                  let email = workday.summary?.emails.first else { return }
             previewTarget = .email(email)
         }
         // Demo/screenshot capture: open the full email list on launch when asked.
@@ -176,7 +180,7 @@ struct SummaryView: View {
 
             VStack(spacing: 0) {
                 topBar
-                if inbox.lastRefreshFailed {
+                if workday.lastRefreshFailed {
                     failureBanner
                         .padding(.top, 8)
                 }
@@ -186,7 +190,7 @@ struct SummaryView: View {
             .padding(.horizontal, 16)
             .ignoresSafeArea(.container, edges: .bottom)
 
-            InboxBanners(inbox: inbox)
+            InboxBanners(workday: workday)
         }
     }
 
@@ -238,7 +242,7 @@ struct SummaryView: View {
 
     @ViewBuilder
     private var summaryContent: some View {
-        if let summary = inbox.summary {
+        if let summary = workday.summary {
             itemsList(summary: summary)
         } else {
             notFetchedState
@@ -265,22 +269,22 @@ struct SummaryView: View {
         // meetings rotate cleanly without a refresh. Pass each meeting's
         // explicit id to `respondToMeeting` so RSVPs target the rotated
         // meeting, not whatever `nextMeeting` happens to be.
-        let activeMeeting = inbox.currentMeeting(at: clockTick)
-        let laterMeetings = inbox.remainingLaterToday(at: clockTick)
+        let activeMeeting = workday.currentMeeting(at: clockTick)
+        let laterMeetings = workday.remainingLaterToday(at: clockTick)
         return List {
             if let meeting = activeMeeting {
                 Section {
                     MeetingCard(meeting: meeting,
                                 onTap: { openMeetingInTeams(joinUrl: meeting.joinUrl) },
                                 onRsvp: { response in
-                                    Task { await inbox.respondToMeeting(response, meetingId: meeting.id) }
+                                    Task { await workday.respondToMeeting(response, meetingId: meeting.id) }
                                 },
                                 onConflictTap: { conflictTarget = meeting })
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets(top: 16, leading: 0, bottom: 6, trailing: 0))
                         .contextMenu {
-                            meetingContextMenu(for: meeting, inbox: inbox,
+                            meetingContextMenu(for: meeting, workday: workday,
                                                onResolveConflict: { conflictTarget = $0 })
                         }
                 }
@@ -304,7 +308,7 @@ struct SummaryView: View {
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
                         .contextMenu {
-                            meetingContextMenu(for: meeting, inbox: inbox,
+                            meetingContextMenu(for: meeting, workday: workday,
                                                onResolveConflict: { conflictTarget = $0 })
                         }
                 }
@@ -327,8 +331,8 @@ struct SummaryView: View {
                     if summary.chats.isEmpty {
                         emptyStateButton(label: "Mark unread: today's chats",
                                          icon: "bubble.left.fill",
-                                         isBusy: inbox.activeBulkActivity == .todaysChats) {
-                            Task { await inbox.markTodayChatsUnread() }
+                                         isBusy: workday.activeBulkActivity == .todaysChats) {
+                            Task { await workday.markTodayChatsUnread() }
                         }
                     }
                     ForEach(summary.chats) { chat in
@@ -345,8 +349,8 @@ struct SummaryView: View {
                     if summary.emails.isEmpty {
                         emptyStateButton(label: "Mark unread: today's emails",
                                          icon: "envelope.badge",
-                                         isBusy: inbox.activeBulkActivity == .todaysEmails) {
-                            Task { await inbox.markTodayUnread() }
+                                         isBusy: workday.activeBulkActivity == .todaysEmails) {
+                            Task { await workday.markTodayUnread() }
                         }
                     }
                     ForEach(summary.emails) { email in
@@ -376,7 +380,7 @@ struct SummaryView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(Brand.bg)
-        .refreshable { await inbox.refresh() }
+        .refreshable { await workday.refresh() }
     }
 
     private var presenceControls: some View {
@@ -384,26 +388,26 @@ struct SummaryView: View {
             Button {
                 showCustomMessageSheet = true
             } label: {
-                Text(inbox.customStatusMessage.isEmpty
+                Text(workday.customStatusMessage.isEmpty
                     ? "Set message…"
-                    : inbox.customStatusMessage)
+                    : workday.customStatusMessage)
                     .font(.caption.italic())
                     .foregroundStyle(Brand.textMuted)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
-            .accessibilityLabel(inbox.customStatusMessage.isEmpty
+            .accessibilityLabel(workday.customStatusMessage.isEmpty
                 ? "Set custom status message"
-                : "Custom status message: \(inbox.customStatusMessage)")
+                : "Custom status message: \(workday.customStatusMessage)")
             .accessibilityHint("Tap to edit")
             PresenceMenu(
-                presence: inbox.currentPresence,
-                isOutOfOffice: inbox.isOutOfOffice,
+                presence: workday.currentPresence,
+                isOutOfOffice: workday.isOutOfOffice,
                 onSelect: { selection in
-                    Task { await inbox.setPresence(selection) }
+                    Task { await workday.setPresence(selection) }
                 },
                 onSelectOutOfOffice: {
-                    Task { await inbox.setOutOfOffice(!inbox.isOutOfOffice) }
+                    Task { await workday.setOutOfOffice(!workday.isOutOfOffice) }
                 }
             )
         }
@@ -413,21 +417,21 @@ struct SummaryView: View {
         BulkActionsMenu(
             emails: summary.emails,
             totalUnread: summary.totalUnreadEmails,
-            isShowingAll: inbox.showingAllEmails,
-            userMailDomain: inbox.userMailDomain,
-            isBusy: inbox.activeBulkActivity == .todaysEmails
-                || inbox.activeBulkActivity == .flaggedEmails,
-            onMarkAllRead: { Task { await inbox.markAllVisibleRead() } },
-            onMarkOtherRead: { Task { await inbox.markOtherInboxRead() } },
-            onMarkMeetingNoticesRead: { Task { await inbox.markMeetingNoticesRead() } },
-            onMarkMailingListsRead: { Task { await inbox.markMailingListsRead() } },
-            onMarkExternalRead: { Task { await inbox.markExternalSendersRead() } },
-            onFlagAll: { Task { await inbox.setFlaggedAllVisible(true) } },
-            onUnflagAll: { Task { await inbox.setFlaggedAllVisible(false) } },
-            onShowAll: { Task { await inbox.setShowingAllEmails(true) } },
-            onShowCapped: { Task { await inbox.setShowingAllEmails(false) } },
-            onMarkTodayUnread: { Task { await inbox.markTodayUnread() } },
-            onMarkFlaggedUnread: { Task { await inbox.markFlaggedUnread() } }
+            isShowingAll: workday.showingAllEmails,
+            mailDomain: { workday.userMailDomain(forEmail: $0.id) },
+            isBusy: workday.activeBulkActivity == .todaysEmails
+                || workday.activeBulkActivity == .flaggedEmails,
+            onMarkAllRead: { Task { await workday.markAllVisibleRead() } },
+            onMarkOtherRead: { Task { await workday.markOtherInboxRead() } },
+            onMarkMeetingNoticesRead: { Task { await workday.markMeetingNoticesRead() } },
+            onMarkMailingListsRead: { Task { await workday.markMailingListsRead() } },
+            onMarkExternalRead: { Task { await workday.markExternalSendersRead() } },
+            onFlagAll: { Task { await workday.setFlaggedAllVisible(true) } },
+            onUnflagAll: { Task { await workday.setFlaggedAllVisible(false) } },
+            onShowAll: { Task { await workday.setShowingAllEmails(true) } },
+            onShowCapped: { Task { await workday.setShowingAllEmails(false) } },
+            onMarkTodayUnread: { Task { await workday.markTodayUnread() } },
+            onMarkFlaggedUnread: { Task { await workday.markFlaggedUnread() } }
         )
     }
 
@@ -439,8 +443,8 @@ struct SummaryView: View {
             if items.isEmpty {
                 emptyStateButton(label: "Mark unread: today's emails",
                                  icon: "envelope.badge",
-                                 isBusy: inbox.activeBulkActivity == .todaysEmails) {
-                    Task { await inbox.markTodayUnread() }
+                                 isBusy: workday.activeBulkActivity == .todaysEmails) {
+                    Task { await workday.markTodayUnread() }
                 }
             }
             ForEach(items) { item in
@@ -473,7 +477,7 @@ struct SummaryView: View {
 
     @ViewBuilder
     private func chatRow(_ chat: ChatMessage) -> some View {
-    ChatRow(chat: chat, isStarred: inbox.isStarredName(chat.from), onTap: {
+    ChatRow(chat: chat, isStarred: workday.isStarredName(chat.from), onTap: {
         #if DEBUG
         log.info("chat tap chatId=\(chat.chatId ?? "nil", privacy: .public)")
         #endif
@@ -485,7 +489,7 @@ struct SummaryView: View {
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             if chat.chatId != nil {
                 Button {
-                    Task { await inbox.markChatRead(chat) }
+                    Task { await workday.markChatRead(chat) }
                 } label: {
                     Label("Mark Read", systemImage: "checkmark.bubble")
                 }
@@ -500,7 +504,7 @@ struct SummaryView: View {
                     Label("Reply", systemImage: "arrowshape.turn.up.left")
                 }
                 Button {
-                    Task { await inbox.markChatRead(chat) }
+                    Task { await workday.markChatRead(chat) }
                 } label: {
                     Label("Mark read", systemImage: "checkmark.bubble")
                 }
@@ -528,11 +532,11 @@ struct SummaryView: View {
     private func emailRow(_ email: Email, senderCount: Int, subjectCount: Int) -> some View {
         // Look up the meeting only for actionable invites —
         // skips the search for the common non-invite case.
-        let matchingMeeting = email.isInvite ? inbox.meetingMatching(email) : nil
+        let matchingMeeting = email.isInvite ? workday.meetingMatching(email) : nil
         EmailRow(
             email: email,
-            isStarred: inbox.isStarred(email),
-            reminder: inbox.reminders[email.id],
+            isStarred: workday.isStarred(email),
+            reminder: workday.reminders[email.id],
             matchingMeeting: matchingMeeting,
             onTap: {
                 #if DEBUG
@@ -542,7 +546,7 @@ struct SummaryView: View {
             },
             onRsvp: { response in
                 if let id = matchingMeeting?.id {
-                    Task { await inbox.respondToMeeting(response, meetingId: id) }
+                    Task { await workday.respondToMeeting(response, meetingId: id) }
                 }
             },
             onConflictTap: {
@@ -554,7 +558,7 @@ struct SummaryView: View {
             .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                 Button {
-                    Task { await inbox.markRead(emailId: email.id) }
+                    Task { await workday.markRead(emailId: email.id) }
                 } label: {
                     Label("Mark Read", systemImage: "envelope.open")
                 }
@@ -562,7 +566,7 @@ struct SummaryView: View {
             }
             .swipeActions(edge: .leading, allowsFullSwipe: true) {
                 Button {
-                    Task { await inbox.setFlagged(!email.isFlagged, emailId: email.id) }
+                    Task { await workday.setFlagged(!email.isFlagged, emailId: email.id) }
                 } label: {
                     Label(email.isFlagged ? "Unflag" : "Flag",
                           systemImage: email.isFlagged ? "flag.slash" : "flag")
@@ -581,13 +585,13 @@ struct SummaryView: View {
                     Label("Forward", systemImage: "arrowshape.turn.up.right")
                 }
                 Button {
-                    Task { await inbox.markRead(emailId: email.id) }
+                    Task { await workday.markRead(emailId: email.id) }
                 } label: {
                     Label("Mark read", systemImage: "envelope.open")
                 }
                 if senderCount > 1 {
                     Button {
-                        Task { await inbox.markAllFromSenderRead(email.fromAddress) }
+                        Task { await workday.markAllFromSenderRead(email.fromAddress) }
                     } label: {
                         Label("Mark read: \(senderCount) from this sender",
                               systemImage: "envelope.open")
@@ -595,33 +599,33 @@ struct SummaryView: View {
                 }
                 if subjectCount > 1 {
                     Button {
-                        Task { await inbox.markAllWithSubjectRead(email.subject) }
+                        Task { await workday.markAllWithSubjectRead(email.subject) }
                     } label: {
                         Label("Mark read: \(subjectCount) with this subject",
                               systemImage: "envelope.open")
                     }
                 }
                 Button {
-                    Task { await inbox.setFlagged(!email.isFlagged, emailId: email.id) }
+                    Task { await workday.setFlagged(!email.isFlagged, emailId: email.id) }
                 } label: {
                     Label(email.isFlagged ? "Unflag" : "Flag",
                           systemImage: email.isFlagged ? "flag.slash" : "flag")
                 }
                 if !email.fromAddress.isEmpty {
                     Button {
-                        if inbox.isStarred(email) {
-                            inbox.unstar(address: email.fromAddress)
+                        if workday.isStarred(email) {
+                            workday.unstar(email)
                         } else {
-                            inbox.star(email)
+                            workday.star(email)
                         }
                     } label: {
-                        Label(inbox.isStarred(email) ? "Unstar sender" : "Star sender",
-                              systemImage: inbox.isStarred(email) ? "star.slash" : "star")
+                        Label(workday.isStarred(email) ? "Unstar sender" : "Star sender",
+                              systemImage: workday.isStarred(email) ? "star.slash" : "star")
                     }
                 }
-                emailReminderMenu(for: email, inbox: inbox)
+                emailReminderMenu(for: email, workday: workday)
                 Divider()
-                emailDispositionMenu(for: email, inbox: inbox,
+                emailDispositionMenu(for: email, workday: workday,
                                      onMove: { moveTarget = $0 })
                 if !email.fromAddress.isEmpty {
                     Divider()
@@ -732,7 +736,7 @@ struct SummaryView: View {
 
     @ViewBuilder
     private var notFetchedState: some View {
-        if inbox.lastRefreshFailed {
+        if workday.lastRefreshFailed {
             VStack(spacing: 12) {
                 Spacer(minLength: 80)
                 Image(systemName: "exclamationmark.triangle.fill")

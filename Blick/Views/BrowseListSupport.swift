@@ -122,11 +122,11 @@ extension View {
 
     /// Present the shared message preview over a browse list. `onDismiss` lets
     /// the list sync the tapped row's read state once the preview closes.
-    func messagePreviewSheet(inbox: Inbox,
+    func messagePreviewSheet(workday: Workday,
                              target: Binding<MessagePreviewTarget?>,
                              onDismiss: @escaping () -> Void) -> some View {
         sheet(item: target, onDismiss: onDismiss) { resolved in
-            MessagePreviewSheet(inbox: inbox, target: resolved,
+            MessagePreviewSheet(workday: workday, target: resolved,
                                 onClose: { target.wrappedValue = nil })
         }
     }

@@ -7,7 +7,7 @@ import BlickKit
 import SwiftUI
 
 struct ConflictResolutionSheet: View {
-    var inbox: Inbox
+    var workday: Workday
     let primaryMeetingId: String
 
     @Environment(\.dismiss) private var dismiss
@@ -37,11 +37,11 @@ struct ConflictResolutionSheet: View {
                                     if response == .declined {
                                         trackedIds.removeAll { $0 == meeting.id }
                                     }
-                                    Task { await inbox.respondToMeeting(response, meetingId: meeting.id) }
+                                    Task { await workday.respondToMeeting(response, meetingId: meeting.id) }
                                 },
                                 onDelete: {
                                     trackedIds.removeAll { $0 == meeting.id }
-                                    Task { await inbox.deleteMeeting(meetingId: meeting.id) }
+                                    Task { await workday.deleteMeeting(meetingId: meeting.id) }
                                 }
                             )
                         }
@@ -78,7 +78,7 @@ struct ConflictResolutionSheet: View {
             // store layer (every Meeting lives in `meetingsById` once),
             // so we only need to drop the primary itself and filter
             // for actual time overlap.
-            for candidate in inbox.allKnownMeetings {
+            for candidate in workday.allKnownMeetings {
                 guard candidate.id != primary.id else { continue }
                 guard candidate.start < primary.end, primary.start < candidate.end else { continue }
                 ids.append(candidate.id)
@@ -88,7 +88,7 @@ struct ConflictResolutionSheet: View {
     }
 
     private func lookupMeeting(id: String) -> Meeting? {
-        inbox.meeting(withId: id)
+        workday.meeting(withId: id)
     }
 }
 

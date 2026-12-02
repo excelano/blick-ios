@@ -11,13 +11,13 @@ import SwiftUI
 /// contact picker the composer uses, so starring someone who has not mailed
 /// recently needs no Contacts permission and no Graph scope.
 struct StarredSendersView: View {
-    var inbox: Inbox
+    var workday: Workday
 
     @State private var pickingContact = false
 
     var body: some View {
         Group {
-            if inbox.starredSenders.isEmpty {
+            if workday.starredSenders.isEmpty {
                 MessageListStatus {
                     Text("No starred senders yet. Long-press a message to star its sender, or add someone from Contacts.")
                         .font(.callout)
@@ -49,7 +49,7 @@ struct StarredSendersView: View {
             if pickingContact {
                 ContactPicker(
                     onPick: { picked in
-                        inbox.star(displayName: picked.displayName, address: picked.address)
+                        workday.star(displayName: picked.displayName, address: picked.address)
                         pickingContact = false
                     },
                     onCancel: { pickingContact = false }
@@ -60,7 +60,7 @@ struct StarredSendersView: View {
 
     private var senderList: some View {
         List {
-            ForEach(inbox.starredSenders) { sender in
+            ForEach(workday.starredSenders) { sender in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(sender.displayName)
                         .font(.body)
@@ -74,7 +74,7 @@ struct StarredSendersView: View {
                 .listRowBackground(Brand.bgDarker)
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                     Button(role: .destructive) {
-                        inbox.unstar(address: sender.address)
+                        workday.unstar(address: sender.address)
                     } label: {
                         Label("Unstar", systemImage: "star.slash")
                     }

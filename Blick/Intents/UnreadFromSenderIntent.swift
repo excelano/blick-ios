@@ -19,7 +19,7 @@ struct UnreadFromSenderIntent: AppIntent {
     @Parameter(title: "Sender")
     var sender: String
 
-    @Dependency var inbox: Inbox
+    @Dependency var workday: Workday
 
     init() {}
 
@@ -33,9 +33,9 @@ struct UnreadFromSenderIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog {
-        try await inbox.refreshForIntent(fetchAllEmails: true)
+        try await workday.refreshForIntent(fetchAllEmails: true)
 
-        let n = inbox.unreadCount(fromSenderMatching: sender)
+        let n = workday.unreadCount(fromSenderMatching: sender)
         let dialog: IntentDialog = "\(IntentSpeech.unreadFromSender(n, sender: sender))"
         return .result(value: n, dialog: dialog)
     }

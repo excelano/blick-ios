@@ -8,8 +8,7 @@ import BlickKit
 import SwiftUI
 
 struct SettingsView: View {
-    var authService: AuthService
-    var inbox: Inbox
+    var workday: Workday
 
     @Environment(\.dismiss) private var dismiss
     @State private var showSignOutConfirm = false
@@ -22,7 +21,7 @@ struct SettingsView: View {
     @AppStorage(AppStorageKey.combinedInbox) private var combinedInbox = false
     @AppStorage(AppStorageKey.offlineOutsideWorkingHours) private var offlineOutsideWorkingHours = false
     @AppStorage(AppStorageKey.dailyBrief) private var dailyBrief = false
-    @AppStorage(AppStorageKey.dailyBriefMinute) private var dailyBriefMinute = Inbox.defaultDailyBriefMinute
+    @AppStorage(AppStorageKey.dailyBriefMinute) private var dailyBriefMinute = Workday.defaultDailyBriefMinute
     @AppStorage(AppStorageKey.dailyBriefWeekdaysOnly) private var dailyBriefWeekdaysOnly = true
     @AppStorage(AppStorageKey.bogenzeit) private var bogenzeit = false
     @AppStorage(AppStorageKey.bogenzeitScale) private var bogenzeitScale = Scale.standard.rawValue
@@ -44,16 +43,15 @@ struct SettingsView: View {
                 dailyBriefSection
                 starredSendersSection
                 layoutSection
-                if authService.isAuthenticated && Constants.teamsEnabled {
+                if isSignedIn && Constants.teamsEnabled {
                     workingHoursSection
                 }
                 bogenzeitSection
-                if authService.isAuthenticated {
+                if isSignedIn {
                     WatchSignInSection()
-                }
-                advancedSection
-                if authService.isAuthenticated {
                     signOutSection
+                } else {
+                    advancedSection
                 }
                 #if DEBUG
                 demoSection
@@ -85,6 +83,8 @@ struct SettingsView: View {
         .preferredColorScheme(.dark)
     }
 
+    private var isSignedIn: Bool { !workday.accounts.accounts.isEmpty }
+
     #if DEBUG
     private var demoSection: some View {
         Section {
@@ -105,11 +105,11 @@ struct SettingsView: View {
                 .onChange(of: meetingNotificationsEnabled) { _, newValue in
                     if newValue {
                         Task {
-                            let ok = await inbox.enableMeetingNotifications()
+                            let ok = await workday.enableMeetingNotifications()
                             if !ok { meetingNotificationsEnabled = false }
                         }
                     } else {
-                        Task { await inbox.disableMeetingNotifications() }
+                        Task { await workday.disableMeetingNotifications() }
                     }
                 }
             nudgePicker("New email", selection: $emailNudge)
@@ -134,7 +134,7 @@ struct SettingsView: View {
         .onChange(of: selection.wrappedValue) { old, new in
             guard old == .off, new != .off else { return }
             Task {
-                if await !inbox.enableMessageNudges() { selection.wrappedValue = .off }
+                if await !workday.enableMessageNudges() { selection.wrappedValue = .off }
             }
         }
     }
@@ -142,12 +142,12 @@ struct SettingsView: View {
     private var starredSendersSection: some View {
         Section {
             NavigationLink {
-                StarredSendersView(inbox: inbox)
+                StarredSendersView(workday: workday)
             } label: {
                 HStack {
                     Text("Starred senders")
                     Spacer()
-                    Text("\(inbox.starredSenders.count)")
+                    Text("\(workday.starredSenders.count)")
                         .foregroundStyle(Brand.textMuted)
                 }
             }
@@ -165,9 +165,9 @@ struct SettingsView: View {
                 .onChange(of: dailyBrief) { _, newValue in
                     Task {
                         if newValue {
-                            if !(await inbox.enableDailyBrief()) { dailyBrief = false }
+                            if !(await workday.enableDailyBrief()) { dailyBrief = false }
                         } else {
-                            await inbox.rescheduleDailyBrief()
+                            await workday.rescheduleDailyBrief()
                         }
                     }
                 }
@@ -177,7 +177,7 @@ struct SettingsView: View {
                 Toggle("Weekdays only", isOn: $dailyBriefWeekdaysOnly)
                     .tint(Brand.accent)
                     .listRowBackground(Brand.bgDarker)
-                    .onChange(of: dailyBriefWeekdaysOnly) { Task { await inbox.rescheduleDailyBrief() } }
+                    .onChange(of: dailyBriefWeekdaysOnly) { Task { await workday.rescheduleDailyBrief() } }
             }
         } footer: {
             Text("One notification a day with your first meeting, how many meetings the day holds, and your unread email and chat counts. It is written at Blick's last refresh before that time, so the counts can trail what arrived since.")
@@ -191,7 +191,7 @@ struct SettingsView: View {
         } set: { date in
             let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
             dailyBriefMinute = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
-            Task { await inbox.rescheduleDailyBrief() }
+            Task { await workday.rescheduleDailyBrief() }
         }
     }
 
@@ -200,15 +200,15 @@ struct SettingsView: View {
             Toggle("Offline outside working hours", isOn: $offlineOutsideWorkingHours)
                 .tint(Brand.accent)
                 .listRowBackground(Brand.bgDarker)
-                .onChange(of: offlineOutsideWorkingHours) { Task { await inbox.reconcileAutomaticPresence() } }
+                .onChange(of: offlineOutsideWorkingHours) { Task { await workday.reconcileAutomaticPresence() } }
         } footer: {
             Text(workingHoursFooter)
         }
-        .task { await inbox.loadWorkingHours() }
+        .task { await workday.loadWorkingHours() }
     }
 
     private var workingHoursFooter: String {
-        let hours = inbox.workingHours.map { "Your Outlook working hours: \($0.summary())." } ?? ""
+        let hours = workday.workingHours.map { "Your Outlook working hours: \($0.summary())." } ?? ""
         return "\(hours) Blick shows you Offline outside them and releases it when they start, checking on each refresh, so a change can lag by up to an hour while Blick is closed. A status you pick yourself and a Focus both take precedence. Outlook reports its default hours for a mailbox that never set any, so check them in Outlook's calendar settings."
             .trimmingCharacters(in: .whitespaces)
     }
@@ -271,7 +271,7 @@ struct SettingsView: View {
                 .autocorrectionDisabled(true)
                 .font(.system(.body, design: .monospaced))
                 .listRowBackground(Brand.bgDarker)
-            Button("Save and sign in") {
+            Button("Save") {
                 save()
             }
             .foregroundStyle(Brand.accent)
@@ -324,7 +324,6 @@ struct SettingsView: View {
     private func save() {
         storedClientID = draftClientID.trimmingCharacters(in: .whitespacesAndNewlines)
         storedTenantID = draftTenantID.trimmingCharacters(in: .whitespacesAndNewlines)
-        authService.reconfigure()
         dismiss()
     }
 
@@ -333,7 +332,6 @@ struct SettingsView: View {
         draftTenantID = ""
         storedClientID = ""
         storedTenantID = ""
-        authService.reconfigure()
         dismiss()
     }
 
@@ -344,7 +342,9 @@ struct SettingsView: View {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(50))
             WatchSignIn.shared.signOut()
-            authService.signOut()
+            for account in workday.accounts.accounts {
+                await workday.removeAccount(account.id)
+            }
         }
     }
 }

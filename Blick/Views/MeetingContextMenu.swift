@@ -18,7 +18,7 @@ import UIKit
 @MainActor
 @ViewBuilder
 func meetingContextMenu(for meeting: Meeting,
-                        inbox: Inbox,
+                        workday: Workday,
                         onResolveConflict: @escaping (Meeting) -> Void) -> some View {
     if meeting.hasConflict {
         Button {
@@ -31,21 +31,21 @@ func meetingContextMenu(for meeting: Meeting,
     if meeting.responseStatus.canRsvp {
         if meeting.responseStatus != .accepted {
             Button {
-                Task { await inbox.respondToMeeting(.accepted, meetingId: meeting.id) }
+                Task { await workday.respondToMeeting(.accepted, meetingId: meeting.id) }
             } label: {
                 Label("Accept", systemImage: "checkmark")
             }
         }
         if meeting.responseStatus != .tentativelyAccepted {
             Button {
-                Task { await inbox.respondToMeeting(.tentativelyAccepted, meetingId: meeting.id) }
+                Task { await workday.respondToMeeting(.tentativelyAccepted, meetingId: meeting.id) }
             } label: {
                 Label("Tentative", systemImage: "questionmark")
             }
         }
         if meeting.responseStatus != .declined {
             Button(role: .destructive) {
-                Task { await inbox.respondToMeeting(.declined, meetingId: meeting.id) }
+                Task { await workday.respondToMeeting(.declined, meetingId: meeting.id) }
             } label: {
                 Label("Decline", systemImage: "xmark")
             }
@@ -75,7 +75,7 @@ func meetingContextMenu(for meeting: Meeting,
     if !canDecline {
         Divider()
         Button(role: .destructive) {
-            Task { await inbox.deleteMeeting(meetingId: meeting.id) }
+            Task { await workday.deleteMeeting(meetingId: meeting.id) }
         } label: {
             Label("Delete", systemImage: "trash")
         }

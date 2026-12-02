@@ -12,7 +12,7 @@ import SwiftUI
 /// search is weak). Read state comes from Graph's per-user read timestamp; a
 /// mark read/unread swipe flips the row in place.
 struct ChatListView: View {
-    var inbox: Inbox
+    var workday: Workday
     let onClose: () -> Void
 
     @State private var chats: [ChatMessage] = []
@@ -23,16 +23,16 @@ struct ChatListView: View {
     /// when the sheet closes (the preview auto-marks read on the server).
     @State private var openedId: UUID?
     @State private var starredOnly = false
-    @State private var olderLink: URL?
+    @State private var olderCursor: ChatCursor?
     @State private var loadingOlder = false
     @State private var olderFailed = false
 
     private var isStarredFilterActive: Bool {
-        starredOnly && !inbox.starredSenders.isEmpty
+        starredOnly && !workday.starredSenders.isEmpty
     }
 
     private var visibleChats: [ChatMessage] {
-        isStarredFilterActive ? chats.filter { inbox.isStarredName($0.from) } : chats
+        isStarredFilterActive ? chats.filter { workday.isStarredName($0.from) } : chats
     }
 
     var body: some View {
@@ -42,17 +42,17 @@ struct ChatListView: View {
                               emptyText: isStarredFilterActive ? "No recent chats from starred senders."
                                                                : "No chats.") { chatList($0) }
                 .browseListChrome(title: "Chats", onClose: onClose)
-                .starredFilterToggle($starredOnly, available: !inbox.starredSenders.isEmpty)
+                .starredFilterToggle($starredOnly, available: !workday.starredSenders.isEmpty)
         }
         .task { await load() }
         .preferredColorScheme(.dark)
-        .messagePreviewSheet(inbox: inbox, target: $previewTarget, onDismiss: markOpenedRead)
+        .messagePreviewSheet(workday: workday, target: $previewTarget, onDismiss: markOpenedRead)
     }
 
     private func chatList(_ chats: [ChatMessage]) -> some View {
         List {
             ForEach(chats) { chat in
-                ChatRow(chat: chat, isStarred: inbox.isStarredName(chat.from), onTap: { openedId = chat.id; previewTarget = .chat(chat) })
+                ChatRow(chat: chat, isStarred: workday.isStarredName(chat.from), onTap: { openedId = chat.id; previewTarget = .chat(chat) })
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
@@ -66,7 +66,7 @@ struct ChatListView: View {
                         }
                     }
             }
-            if olderLink != nil {
+            if olderCursor != nil {
                 ShowOlderRow(isLoading: loadingOlder, failed: olderFailed) {
                     Task { await loadOlder() }
                 }
@@ -79,7 +79,7 @@ struct ChatListView: View {
 
     private func load() async {
         do {
-            (chats, olderLink) = try await inbox.recentChats()
+            (chats, olderCursor) = try await workday.recentChats()
             loaded = true
         } catch {
             failed = true
@@ -87,15 +87,15 @@ struct ChatListView: View {
     }
 
     private func loadOlder() async {
-        guard let link = olderLink, !loadingOlder else { return }
+        guard let cursor = olderCursor, !loadingOlder else { return }
         loadingOlder = true
         olderFailed = false
         do {
-            let page = try await inbox.recentChats(after: link)
+            let page = try await workday.recentChats(after: cursor)
             let known = Set(chats.compactMap(\.chatId))
             chats += page.chats.filter { $0.chatId.map { !known.contains($0) } ?? true }
             chats.sort { $0.sent > $1.sent }
-            olderLink = page.nextLink
+            olderCursor = page.cursor
         } catch {
             olderFailed = true
         }
@@ -110,7 +110,7 @@ struct ChatListView: View {
         setLocalRead(chat.id, target)
         Task {
             do {
-                try await inbox.setChatReadFromBrowse(target, chat: chat)
+                try await workday.setChatReadFromBrowse(target, chat: chat)
             } catch {
                 setLocalRead(chat.id, !target)
             }

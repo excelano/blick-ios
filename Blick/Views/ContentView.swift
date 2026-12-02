@@ -4,40 +4,39 @@
 // Built with AI assistance (Claude, Anthropic)
 
 import BlickKit
+import MSAL
 import SwiftUI
 
 struct ContentView: View {
-    var authService: AuthService
-    var inbox: Inbox
+    var workday: Workday
 
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
-            if DemoMode.isActive || authService.isAuthenticated {
-                SummaryView(inbox: inbox, authService: authService)
+            if DemoMode.isActive || !workday.accounts.accounts.isEmpty {
+                SummaryView(workday: workday)
                     .task {
                         // .task re-fires when sheets dismiss; the nil-guard
                         // keeps subsequent re-mounts from re-fetching.
-                        if inbox.summary == nil {
-                            await inbox.refresh()
+                        if workday.summary == nil {
+                            await workday.refresh()
                         }
                     }
             } else {
-                SignInView(authService: authService, inbox: inbox)
+                SignInView(workday: workday)
             }
         }
         .onChange(of: scenePhase) { _, newPhase in
-            if newPhase == .active && authService.isAuthenticated {
-                Task { await inbox.refreshIfStale() }
+            if newPhase == .active && !workday.accounts.accounts.isEmpty {
+                Task { await workday.refreshIfStale() }
             }
         }
     }
 }
 
 private struct SignInView: View {
-    var authService: AuthService
-    var inbox: Inbox
+    var workday: Workday
 
     @State private var isSigningIn = false
     @State private var errorMessage: String?
@@ -99,7 +98,7 @@ private struct SignInView: View {
         .background(Brand.bg.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .sheet(isPresented: $showSettings) {
-            SettingsView(authService: authService, inbox: inbox)
+            SettingsView(workday: workday)
         }
     }
 
@@ -108,7 +107,11 @@ private struct SignInView: View {
         errorMessage = nil
         Task {
             do {
-                _ = try await authService.signIn(enableTeams: Constants.teamsEnabled)
+                _ = try await workday.accounts.add(
+                    clientID: UserDefaults.standard.string(forKey: AppStorageKey.customClientID) ?? "",
+                    tenantID: UserDefaults.standard.string(forKey: AppStorageKey.customTenantID) ?? "")
+            } catch let error as NSError where error.domain == MSALErrorDomain
+                        && error.code == MSALError.userCanceled.rawValue {
             } catch {
                 #if DEBUG
                 let ns = error as NSError

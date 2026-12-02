@@ -7,7 +7,7 @@ import BlickKit
 import SwiftUI
 
 /// The full agenda screen, reached by tapping the summary's "Later today"
-/// header. Shows a rolling window of `Inbox.agendaDayCount` days starting
+/// header. Shows a rolling window of `Workday.agendaDayCount` days starting
 /// at the top of today, grouped under day headers, so "what does tomorrow
 /// look like" is one tap rather than a trip to the Calendar app.
 ///
@@ -20,7 +20,7 @@ import SwiftUI
 /// immediately and the conflict triangles stay consistent with the
 /// summary's.
 struct AgendaView: View {
-    var inbox: Inbox
+    var workday: Workday
     let onClose: () -> Void
 
     @State private var loaded = false
@@ -41,7 +41,7 @@ struct AgendaView: View {
                 isLoading: !loaded,
                 failed: failed,
                 failedText: "Couldn't load your calendar. Check your connection and try again.",
-                emptyText: "Nothing scheduled in the next \(Inbox.agendaDayCount) days."
+                emptyText: "Nothing scheduled in the next \(Workday.agendaDayCount) days."
             ) { agendaList($0) }
                 .browseListChrome(title: "Agenda", onClose: onClose)
                 .toolbar {
@@ -63,10 +63,10 @@ struct AgendaView: View {
         }
         .preferredColorScheme(.dark)
         .sheet(item: $conflictTarget) { target in
-            ConflictResolutionSheet(inbox: inbox, primaryMeetingId: target.id)
+            ConflictResolutionSheet(workday: workday, primaryMeetingId: target.id)
         }
         .sheet(isPresented: $showNewMeeting, onDismiss: { Task { await load() } }) {
-            NewMeetingView(inbox: inbox, onClose: { showNewMeeting = false })
+            NewMeetingView(workday: workday, onClose: { showNewMeeting = false })
         }
     }
 
@@ -76,7 +76,7 @@ struct AgendaView: View {
     /// padded with blanks.
     private var days: [AgendaDay] {
         let calendar = Calendar.current
-        let grouped = Dictionary(grouping: inbox.agendaMeetings) {
+        let grouped = Dictionary(grouping: workday.agendaMeetings) {
             calendar.startOfDay(for: $0.start)
         }
         return grouped.keys.sorted().map { day in
@@ -99,7 +99,7 @@ struct AgendaView: View {
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
                         .contextMenu {
-                            meetingContextMenu(for: meeting, inbox: inbox,
+                            meetingContextMenu(for: meeting, workday: workday,
                                                onResolveConflict: { conflictTarget = $0 })
                         }
                     }
@@ -133,7 +133,7 @@ struct AgendaView: View {
 
     private func load() async {
         do {
-            try await inbox.refreshAgenda()
+            try await workday.refreshAgenda()
             loaded = true
         } catch {
             failed = true

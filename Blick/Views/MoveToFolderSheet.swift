@@ -14,7 +14,7 @@ import SwiftUI
 /// Archive and Delete need no picker at all; they address Graph's well-known
 /// folder names directly. This exists only for the open-ended case.
 struct MoveToFolderSheet: View {
-    var inbox: Inbox
+    var workday: Workday
     let email: Email
     let onClose: () -> Void
 
@@ -41,7 +41,7 @@ struct MoveToFolderSheet: View {
         List {
             ForEach(folders) { folder in
                 Button {
-                    Task { await inbox.moveEmail(email, to: folder) }
+                    Task { await workday.moveEmail(email, to: folder) }
                     onClose()
                 } label: {
                     HStack(spacing: 10) {
@@ -74,7 +74,7 @@ struct MoveToFolderSheet: View {
 
     private func load() async {
         do {
-            folders = try await inbox.mailFolders()
+            folders = try await workday.mailFolders(for: email)
             loaded = true
         } catch {
             failed = true

@@ -21,7 +21,7 @@ struct BlickCountIntent: AppIntent {
     @Parameter(title: "What to count")
     var metric: CountMetric
 
-    @Dependency var inbox: Inbox
+    @Dependency var workday: Workday
 
     init() {}
 
@@ -35,21 +35,22 @@ struct BlickCountIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog {
-        try await inbox.refreshForIntent()
+        try await workday.refreshForIntent()
+        let totals = workday.totals
 
         switch metric {
         case .unreadEmails:
-            let n = inbox.unreadEmailCount
+            let n = totals.unreadEmails
             return .result(value: n, dialog: "\(IntentSpeech.count(n, singular: "unread email", plural: "unread emails"))")
         case .unreadChats:
-            let n = inbox.unreadChatCount
+            let n = totals.unreadChats
             return .result(value: n, dialog: "\(IntentSpeech.count(n, singular: "unread chat", plural: "unread chats"))")
         case .remainingMeetings:
-            let n = inbox.remainingMeetingCount
+            let n = totals.remainingMeetings
             return .result(value: n, dialog: "\(IntentSpeech.remainingMeetings(n))")
         case .unreadMessages:
-            let emails = inbox.unreadEmailCount
-            let chats = inbox.unreadChatCount
+            let emails = totals.unreadEmails
+            let chats = totals.unreadChats
             return .result(value: emails + chats, dialog: "\(IntentSpeech.unreadMessages(emails: emails, chats: chats))")
         }
     }

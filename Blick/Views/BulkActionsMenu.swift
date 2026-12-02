@@ -10,7 +10,7 @@ struct BulkActionsMenu: View {
     let emails: [Email]
     let totalUnread: Int
     let isShowingAll: Bool
-    let userMailDomain: String
+    let mailDomain: (Email) -> String
     /// True while a menu-launched "mark unread" action (today's emails or
     /// flagged emails) is in flight. The menu closes on tap, so the spinner
     /// lives on this trigger capsule, not on the vanished menu item.
@@ -33,7 +33,7 @@ struct BulkActionsMenu: View {
         let otherCount = emails.filter { $0.inferenceClassification == "other" }.count
         let meetingNoticeCount = emails.filter(\.isMeetingNotice).count
         let mailingListCount = emails.filter { $0.isMailingList }.count
-        let externalCount = externalSenderCount(in: emails, userMailDomain: userMailDomain)
+        let externalCount = externalSenderCount(in: emails)
         let canExpand = !isShowingAll && totalUnread > emails.count
         let hasItemsAbove = !emails.isEmpty || canExpand || isShowingAll
 
@@ -116,12 +116,11 @@ struct BulkActionsMenu: View {
         .accessibilityLabel("Bulk email actions")
     }
 
-    private func externalSenderCount(in emails: [Email], userMailDomain: String) -> Int {
-        guard !userMailDomain.isEmpty else { return 0 }
-        return emails.filter { e in
-            guard !e.fromAddress.isEmpty,
-                  let atIdx = e.fromAddress.firstIndex(of: "@") else { return false }
-            return e.fromAddress[e.fromAddress.index(after: atIdx)...].lowercased() != userMailDomain
+    private func externalSenderCount(in emails: [Email]) -> Int {
+        emails.filter { e in
+            let domain = mailDomain(e)
+            guard !domain.isEmpty, let atIdx = e.fromAddress.firstIndex(of: "@") else { return false }
+            return e.fromAddress[e.fromAddress.index(after: atIdx)...].lowercased() != domain
         }.count
     }
 }

@@ -18,15 +18,16 @@ struct CurrentPresenceIntent: AppIntent {
     static var description = IntentDescription("Check your current Microsoft 365 presence, and optionally switch it.")
     static var openAppWhenRun = false
 
-    @Dependency var inbox: Inbox
+    @Dependency var workday: Workday
     @Dependency var actions: StatusActions
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
-        try await inbox.refreshForIntent()
+        try await workday.refreshForIntent()
 
-        let presence = inbox.currentPresence
-        let statement = IntentSpeech.currentPresence(presence, isOutOfOffice: inbox.isOutOfOffice)
+        let totals = workday.totals
+        let presence = totals.currentPresence
+        let statement = IntentSpeech.currentPresence(presence, isOutOfOffice: totals.isOutOfOffice)
 
         // After reporting, offer a one-tap flip: anything but Available flips to
         // Available; Available flips to Do Not Disturb.

@@ -13,7 +13,7 @@ struct PresenceFocusFilter: SetFocusFilterIntent {
     @Parameter(title: "Presence")
     var status: StatusAppEnum?
 
-    @Dependency var inbox: Inbox
+    @Dependency var workday: Workday
 
     var displayRepresentation: DisplayRepresentation {
         guard let status else { return DisplayRepresentation(title: "No change") }
@@ -22,7 +22,7 @@ struct PresenceFocusFilter: SetFocusFilterIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        try await inbox.applyFocusPresence(Self.presence(for: status))
+        try await workday.applyFocusPresence(Self.presence(for: status))
         return .result()
     }
 

@@ -30,18 +30,19 @@ struct WorkdaySummaryIntent: AppIntent {
     )
     static var openAppWhenRun = false
 
-    @Dependency var inbox: Inbox
+    @Dependency var workday: Workday
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        try await inbox.refreshForIntent()
+        try await workday.refreshForIntent()
+        let totals = workday.totals
 
-        let emails = inbox.unreadEmailCount
-        let chats = inbox.unreadChatCount
-        let remaining = (inbox.nextMeeting.map { [$0] } ?? []) + inbox.laterToday
+        let emails = totals.unreadEmails
+        let chats = totals.unreadChats
+        let remaining = (totals.nextMeeting.map { [$0] } ?? []) + totals.laterToday
 
         // Level 1: the headline — next meeting and unread-message counts.
-        let headline = IntentSpeech.workdaySummary(inbox.nextMeeting, emails: emails, chats: chats)
+        let headline = IntentSpeech.workdaySummary(totals.nextMeeting, emails: emails, chats: chats)
 
         // Nothing to drill into — stop at the headline.
         guard emails + chats > 0 || !remaining.isEmpty else {
@@ -54,7 +55,7 @@ struct WorkdaySummaryIntent: AppIntent {
         // Level 2: who the unread messages are from. The read offer follows
         // this digest directly so "read them?" clearly refers to the messages;
         // the meeting count is held back to the meeting-times gate below.
-        let rows = inbox.summary
+        let rows = totals.summary
         let senders = IntentSpeech.unreadSenders(
             chatSenders: rows?.chats.map(\.from) ?? [],
             chatCount: chats,

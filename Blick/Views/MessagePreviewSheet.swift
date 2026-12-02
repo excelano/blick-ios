@@ -43,7 +43,7 @@ struct MessagePreviewTarget: Identifiable {
 /// the middle, action bar pinned to the bottom. Reply swaps `ComposeView`
 /// (inline mode) in place of the body; we don't push a second sheet.
 struct MessagePreviewSheet: View {
-    var inbox: Inbox
+    var workday: Workday
     let target: MessagePreviewTarget
     /// Parent-supplied close action. iPhone presents this view in a
     /// `.sheet(item:)` and the iPad split view renders it as the detail
@@ -106,7 +106,7 @@ struct MessagePreviewSheet: View {
             Brand.bg.ignoresSafeArea()
             if showingComposer {
                 ComposeView(
-                    inbox: inbox,
+                    workday: workday,
                     onClose: { showingComposer = false },
                     onSent: { onClose() },
                     mode: .reply(replyContext),
@@ -120,18 +120,18 @@ struct MessagePreviewSheet: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .sheet(item: $conflictTarget) { meeting in
-            ConflictResolutionSheet(inbox: inbox, primaryMeetingId: meeting.id)
+            ConflictResolutionSheet(workday: workday, primaryMeetingId: meeting.id)
         }
         .sheet(isPresented: $showingMove) {
             if let email = forwardEmailTarget {
-                MoveToFolderSheet(inbox: inbox, email: email,
+                MoveToFolderSheet(workday: workday, email: email,
                                   onClose: { showingMove = false; onClose() })
             }
         }
         .sheet(isPresented: $showingForward) {
             if let email = forwardEmailTarget {
                 ComposeView(
-                    inbox: inbox,
+                    workday: workday,
                     onClose: { showingForward = false },
                     mode: .forward(emailId: email.id, subject: email.subject)
                 )
@@ -370,7 +370,7 @@ struct MessagePreviewSheet: View {
     private func rsvpRow(for meeting: Meeting) -> some View {
         RsvpRow(outlineColor: Brand.accent) { response in
             Task {
-                await inbox.respondToMeeting(response, meetingId: meeting.id)
+                await workday.respondToMeeting(response, meetingId: meeting.id)
                 onClose()
             }
         }
@@ -382,7 +382,7 @@ struct MessagePreviewSheet: View {
     /// underlying meeting is in today's summary window.
     private var matchingMeeting: Meeting? {
         guard case .email(let email) = target.kind, email.isInvite else { return nil }
-        return inbox.meetingMatching(email)
+        return workday.meetingMatching(email)
     }
 
     @ViewBuilder
@@ -503,7 +503,7 @@ struct MessagePreviewSheet: View {
         downloadingAttachmentID = attachment.id
         defer { downloadingAttachmentID = nil }
         do {
-            let data = try await inbox.downloadAttachment(
+            let data = try await workday.downloadAttachment(
                 emailId: email.id, attachmentId: attachmentId)
             let url = try AttachmentPreviewFile.write(data, filename: attachment.filename)
             attachmentPreview = AttachmentPreviewItem(url: url)
@@ -518,8 +518,8 @@ struct MessagePreviewSheet: View {
     /// recipients beyond the sender and the signed-in user.
     @ViewBuilder
     private func recipientRow(for email: Email) -> some View {
-        let tos = displayedRecipients(email.toRecipients)
-        let ccs = displayedRecipients(email.ccRecipients)
+        let tos = displayedRecipients(email.toRecipients, of: email)
+        let ccs = displayedRecipients(email.ccRecipients, of: email)
         if !tos.isEmpty || !ccs.isEmpty {
             Button {
                 withAnimation(.easeInOut(duration: 0.15)) {
@@ -589,8 +589,8 @@ struct MessagePreviewSheet: View {
     /// SMTP address. Falls through to the unfiltered list when we
     /// haven't fetched the user's mail yet — better to show too many
     /// than to drop everyone.
-    private func displayedRecipients(_ recipients: [Recipient]) -> [Recipient] {
-        let me = inbox.currentUserMail.lowercased()
+    private func displayedRecipients(_ recipients: [Recipient], of email: Email) -> [Recipient] {
+        let me = workday.currentUserMail(forEmail: email.id).lowercased()
         guard !me.isEmpty else { return recipients }
         return recipients.filter { $0.address.lowercased() != me }
     }
@@ -823,9 +823,9 @@ struct MessagePreviewSheet: View {
             // phone, and six controls would not fit at all.
             if let email = forwardEmailTarget {
                 Menu {
-                    emailReminderMenu(for: email, inbox: inbox)
+                    emailReminderMenu(for: email, workday: workday)
                     Divider()
-                    emailDispositionMenu(for: email, inbox: inbox,
+                    emailDispositionMenu(for: email, workday: workday,
                                          onMove: { _ in showingMove = true },
                                          onDisposed: { onClose() })
                 } label: {
@@ -907,7 +907,7 @@ struct MessagePreviewSheet: View {
     /// besides the sender and the signed-in user (Graph's `/replyAll` drops the
     /// current user, so we filter the same way), else "".
     private func emailReplyAllTail(_ email: Email) -> String {
-        let me = inbox.currentUserMail.lowercased()
+        let me = workday.currentUserMail(forEmail: email.id).lowercased()
         let sender = email.fromAddress.lowercased()
         let others = (email.toRecipients + email.ccRecipients).filter {
             let address = $0.address.lowercased()
@@ -959,7 +959,7 @@ struct MessagePreviewSheet: View {
     private func loadBodyIfNeeded() async {
         guard case .email(let email) = target.kind, emailContent == nil else { return }
         do {
-            let content = try await inbox.fetchEmailContent(emailId: email.id)
+            let content = try await workday.fetchEmailContent(emailId: email.id)
             #if DEBUG
             // Diagnostic hook for the "renders as text not HTML" and
             // "inline image didn't paint" class of problem. `print()` flows
@@ -995,7 +995,7 @@ struct MessagePreviewSheet: View {
               let chatId = chat.chatId,
               chatThread == nil, !threadFetchFailed else { return }
         do {
-            chatThread = try await inbox.fetchChatThread(chatId: chatId)
+            chatThread = try await workday.fetchChatThread(chatId: chatId)
         } catch {
             threadFetchFailed = true
         }
@@ -1009,22 +1009,22 @@ struct MessagePreviewSheet: View {
             // fetch failure would silently mark unread emails as read.
             guard emailContent != nil else { return }
             didAutoMarkRead = true
-            await inbox.markRead(emailId: email.id)
+            await workday.markRead(emailId: email.id)
         case .chat(let chat):
             // Chat preview body is preloaded with the summary, so no
             // fetch gate — opening the sheet implies the user saw it.
             guard chat.chatId != nil else { return }
             didAutoMarkRead = true
-            await inbox.markChatRead(chat)
+            await workday.markChatRead(chat)
         }
     }
 
     private func markUnreadAndDismiss() async {
         switch target.kind {
         case .email(let email):
-            await inbox.markUnread(email)
+            await workday.markUnread(email)
         case .chat(let chat):
-            await inbox.markChatUnread(chat)
+            await workday.markChatUnread(chat)
         }
         onClose()
     }

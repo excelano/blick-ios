@@ -19,7 +19,7 @@ import SwiftUI
 /// of the rows (the browse list) can bring the restored message back; the
 /// summary's rows come from `Inbox` and need nothing.
 struct InboxBanners: View {
-    var inbox: Inbox
+    var workday: Workday
     var onUndone: () async -> Void = {}
 
     var body: some View {
@@ -27,17 +27,17 @@ struct InboxBanners: View {
             Spacer()
             transientErrorBanner
                 .padding(.horizontal, 16)
-                .animation(.easeInOut(duration: 0.25), value: inbox.transientMessage)
+                .animation(.easeInOut(duration: 0.25), value: workday.transientMessage)
             undoBanner
                 .padding(.horizontal, 16)
                 .padding(.bottom, 20)
-                .animation(.easeInOut(duration: 0.25), value: inbox.pendingUndo?.summary)
+                .animation(.easeInOut(duration: 0.25), value: workday.pendingUndo?.summary)
         }
     }
 
     @ViewBuilder
     private var transientErrorBanner: some View {
-        if let message = inbox.transientMessage {
+        if let message = workday.transientMessage {
             let isError = message.kind == .error
             HStack(spacing: 12) {
                 Image(systemName: isError ? "exclamationmark.triangle.fill" : "info.circle.fill")
@@ -48,7 +48,7 @@ struct InboxBanners: View {
                     .foregroundStyle(.white)
                 Spacer()
                 Button {
-                    inbox.dismissTransientMessage()
+                    workday.dismissTransientMessage()
                 } label: {
                     Image(systemName: "xmark")
                         .font(.subheadline)
@@ -66,19 +66,19 @@ struct InboxBanners: View {
 
     @ViewBuilder
     private var undoBanner: some View {
-        if let action = inbox.pendingUndo {
+        if let action = workday.pendingUndo {
             HStack(spacing: 12) {
                 Text(action.summary)
                     .font(.subheadline)
                     .foregroundStyle(.white)
                 Spacer()
                 Button("Undo") {
-                    Task { await inbox.performUndo(); await onUndone() }
+                    Task { await workday.performUndo(); await onUndone() }
                 }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Brand.accent)
                 Button {
-                    inbox.dismissUndo()
+                    workday.dismissUndo()
                 } label: {
                     Image(systemName: "xmark")
                         .font(.subheadline)
@@ -97,7 +97,7 @@ struct InboxBanners: View {
 
 extension View {
     /// Overlay the undo and error banners on a full-screen list.
-    func inboxBanners(_ inbox: Inbox, onUndone: @escaping () async -> Void = {}) -> some View {
-        overlay { InboxBanners(inbox: inbox, onUndone: onUndone) }
+    func inboxBanners(_ workday: Workday, onUndone: @escaping () async -> Void = {}) -> some View {
+        overlay { InboxBanners(workday: workday, onUndone: onUndone) }
     }
 }

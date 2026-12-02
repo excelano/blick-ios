@@ -15,6 +15,20 @@ struct WorkdayTotals {
     let laterToday: [Meeting]
     let summary: BlickSummary?
     let presence: PresenceAgreement?
+
+    var currentPresence: Presence { presence.leading.presence }
+
+    var isOutOfOffice: Bool { presence.leading.isOutOfOffice }
+}
+
+extension Optional<PresenceAgreement> {
+    var leading: (presence: Presence, isOutOfOffice: Bool) {
+        switch self {
+        case .agreed(let presence, let isOutOfOffice): (presence, isOutOfOffice)
+        case .mixed(let presences): (presences[0].presence, presences[0].isOutOfOffice)
+        case nil: (.unknown, false)
+        }
+    }
 }
 
 struct ChatCursor {
@@ -213,21 +227,9 @@ final class Workday {
 
     var presenceAgreement: PresenceAgreement? { agreement(inScope) }
 
-    var currentPresence: Presence {
-        switch presenceAgreement {
-        case .agreed(let presence, _): return presence
-        case .mixed(let presences): return presences[0].presence
-        case nil: return .unknown
-        }
-    }
+    var currentPresence: Presence { presenceAgreement.leading.presence }
 
-    var isOutOfOffice: Bool {
-        switch presenceAgreement {
-        case .agreed(_, let isOutOfOffice): return isOutOfOffice
-        case .mixed(let presences): return presences[0].isOutOfOffice
-        case nil: return false
-        }
-    }
+    var isOutOfOffice: Bool { presenceAgreement.leading.isOutOfOffice }
 
     var unreadEmailCount: Int { summary?.totalUnreadEmails ?? 0 }
 
