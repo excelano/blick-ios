@@ -119,7 +119,9 @@ private struct SignInView: View {
         errorMessage = nil
         Task {
             do {
-                _ = try await workday.accounts.add(clientID: "", tenantID: "")
+                _ = try await workday.accounts.add(
+                    clientID: UserDefaults.standard.string(forKey: AppStorageKey.customClientID) ?? "",
+                    tenantID: UserDefaults.standard.string(forKey: AppStorageKey.customTenantID) ?? "")
             } catch {
                 #if DEBUG
                 let ns = error as NSError

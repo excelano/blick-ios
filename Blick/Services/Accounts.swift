@@ -75,6 +75,8 @@ final class Accounts {
         )
         accounts.append(account)
         store.save(accounts)
+        UserDefaults.standard.removeObject(forKey: AppStorageKey.customClientID)
+        UserDefaults.standard.removeObject(forKey: AppStorageKey.customTenantID)
         openSession(for: account)
         return account
     }

@@ -624,6 +624,11 @@ final class Workday {
         return inbox
     }
 
+    private func requireQuietRoute(_ found: Inbox?) throws -> Inbox {
+        guard let inbox = lookup(found) else { throw WorkdayError.ownerNotFound }
+        return inbox
+    }
+
     private func emailOwner(_ id: String) -> Inbox? { route(owner(ofEmail: id)) }
 
     private func chatOwner(_ chatId: String) -> Inbox? { route(owner(ofChat: chatId)) }
@@ -880,7 +885,7 @@ final class Workday {
     }
 
     func startChat(replyingTo emailId: String, withEmails emails: [String], message: String) async throws {
-        try await requireRoute(owner(ofEmail: emailId)).startChat(withEmails: emails, message: message)
+        try await requireQuietRoute(owner(ofEmail: emailId)).startChat(withEmails: emails, message: message)
     }
 
     func scheduleMeeting(subject: String, notes: String, start: Date, end: Date,
