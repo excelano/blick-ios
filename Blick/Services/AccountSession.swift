@@ -49,19 +49,26 @@ final class AccountSession {
     }
 
     func accessToken(enableTeams: Bool) async throws -> String {
-        guard let msalApp else { throw AuthError.signInRequired }
-        guard let msalAccount = try Self.cachedAccount(account.homeAccountID, in: msalApp) else {
+        do {
+            let token = try await silentToken(enableTeams: enableTeams)
+            if needsSignIn { needsSignIn = false }
+            return token
+        } catch AuthError.signInRequired where msalApp != nil {
             needsSignIn = true
+            throw AuthError.signInRequired
+        }
+    }
+
+    func silentToken(enableTeams: Bool) async throws -> String {
+        guard let msalApp,
+              let msalAccount = try Self.cachedAccount(account.homeAccountID, in: msalApp) else {
             throw AuthError.signInRequired
         }
         let params = MSALSilentTokenParameters(scopes: GraphScopes.scopes(enableTeams: enableTeams), account: msalAccount)
         do {
-            let result = try await msalApp.acquireTokenSilent(with: params)
-            if needsSignIn { needsSignIn = false }
-            return result.accessToken
+            return try await msalApp.acquireTokenSilent(with: params).accessToken
         } catch let error as NSError where error.domain == MSALErrorDomain
             && error.code == MSALError.interactionRequired.rawValue {
-            needsSignIn = true
             throw AuthError.signInRequired
         }
     }

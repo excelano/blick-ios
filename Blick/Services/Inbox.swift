@@ -288,7 +288,7 @@ final class Inbox {
         isClosed = true
         undoExpiryTask?.cancel()
         transientMessageExpiryTask?.cancel()
-        if teamsEnabled, (try? await session.accessToken(enableTeams: teamsEnabled)) != nil {
+        if teamsEnabled, (try? await session.silentToken(enableTeams: teamsEnabled)) != nil {
             try? await graphClient.clearSessionPresence(sessionId: presenceSessionId)
         }
         await meetingNotifications.removeAll()
