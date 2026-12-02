@@ -73,7 +73,7 @@ struct SettingsView: View {
                 Text("Blick signs out of it on this device and cancels its reminders.")
             }
             .sheet(isPresented: $showAddAccount) {
-                AddAccountSheet(accounts: workday.accounts)
+                AddAccountSheet(workday: workday)
             }
         }
         .preferredColorScheme(.dark)

@@ -7,7 +7,7 @@ import BlickKit
 import SwiftUI
 
 struct AddAccountSheet: View {
-    var accounts: Accounts
+    var workday: Workday
     let title: String
 
     @Environment(\.dismiss) private var dismiss
@@ -16,8 +16,8 @@ struct AddAccountSheet: View {
     @State private var isAdding = false
     @State private var errorMessage: String?
 
-    init(accounts: Accounts, title: String = "Add Account", clientID: String = "", tenantID: String = "") {
-        self.accounts = accounts
+    init(workday: Workday, title: String = "Add Account", clientID: String = "", tenantID: String = "") {
+        self.workday = workday
         self.title = title
         _clientID = State(initialValue: clientID)
         _tenantID = State(initialValue: tenantID)
@@ -58,6 +58,7 @@ struct AddAccountSheet: View {
                     } else {
                         Button("Sign in", action: add)
                             .foregroundStyle(Brand.accent)
+                            .disabled(workday.signingIn != nil)
                     }
                 }
             }
@@ -80,7 +81,7 @@ struct AddAccountSheet: View {
         errorMessage = nil
         Task {
             do {
-                _ = try await accounts.add(clientID: clientID, tenantID: tenantID)
+                try await workday.addAccount(clientID: clientID, tenantID: tenantID)
                 dismiss()
             } catch {
                 errorMessage = signInFailureText(error)

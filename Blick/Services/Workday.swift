@@ -37,10 +37,12 @@ struct ChatCursor {
 
 enum WorkdayError: LocalizedError {
     case ownerNotFound
+    case signInInProgress
 
     var errorDescription: String? {
         switch self {
         case .ownerNotFound: Workday.ownerNotFoundText
+        case .signInInProgress: "Finish the other sign-in first."
         }
     }
 }
@@ -51,6 +53,7 @@ final class Workday {
     nonisolated static let agendaDayCount = Inbox.agendaDayCount
     nonisolated static let defaultDailyBriefMinute = 7 * 60 + 30
     nonisolated static let ownerNotFoundText = "Couldn't complete that."
+    nonisolated static let newAccount = "+"
 
     let accounts: Accounts
     private(set) var inboxes: [String: Inbox] = [:]
@@ -622,6 +625,13 @@ final class Workday {
         if lastSender == id { setLastSender(nil) }
         syncInboxes()
         inboxChanged()
+    }
+
+    func addAccount(clientID: String, tenantID: String) async throws {
+        guard signingIn == nil else { throw WorkdayError.signInInProgress }
+        signingIn = Self.newAccount
+        defer { signingIn = nil }
+        _ = try await accounts.add(clientID: clientID, tenantID: tenantID)
     }
 
     func signIn(_ id: String) async throws {

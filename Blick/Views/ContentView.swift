@@ -106,7 +106,7 @@ private struct SignInView: View {
         }
         .sheet(isPresented: $showCustomRegistration) {
             AddAccountSheet(
-                accounts: workday.accounts,
+                workday: workday,
                 title: "Custom Registration",
                 clientID: UserDefaults.standard.string(forKey: AppStorageKey.customClientID) ?? "",
                 tenantID: UserDefaults.standard.string(forKey: AppStorageKey.customTenantID) ?? "")
@@ -119,7 +119,7 @@ private struct SignInView: View {
         errorMessage = nil
         Task {
             do {
-                _ = try await workday.accounts.add(
+                try await workday.addAccount(
                     clientID: UserDefaults.standard.string(forKey: AppStorageKey.customClientID) ?? "",
                     tenantID: UserDefaults.standard.string(forKey: AppStorageKey.customTenantID) ?? "")
             } catch {
