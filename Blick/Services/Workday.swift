@@ -1143,8 +1143,10 @@ final class Workday {
         let open = openInboxes
         guard !open.isEmpty else { throw AuthError.signInRequired }
         let results = await settle(open.map(\.inbox), change)
-        let failed = zip(open, results).filter { (try? $0.1.get()) != true }.map(\.0.account.id)
+        let failing = zip(open, results).filter { (try? $0.1.get()) != true }.map(\.0)
+        let failed = failing.map(\.account.id)
         if !failed.isEmpty, accounts.accounts.count > 1 {
+            for entry in failing { entry.inbox.dismissTransientMessage() }
             showTransient(couldNotUpdate(failed), kind: .error)
         }
         guard failed.count == open.count else { return true }
