@@ -12,7 +12,7 @@ import Foundation
 ///
 /// `String`-backed so it encodes cleanly into `BlickSnapshot` for the
 /// widget and Control Center controls to read.
-public enum Presence: String, Codable, Hashable {
+public enum Presence: String, Codable, Hashable, Sendable {
     case available
     case busy
     case doNotDisturb
