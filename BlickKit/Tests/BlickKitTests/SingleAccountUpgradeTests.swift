@@ -69,6 +69,8 @@ struct SingleAccountUpgradeTests {
         #expect(!called)
         #expect(AccountsStore(suite: suite).load() == [account])
         for key in AccountKeys.accountScopedKeys { #expect(defaults.object(forKey: key) == nil) }
+        #expect(standard.object(forKey: "customClientID") == nil)
+        #expect(standard.object(forKey: "customTenantID") == nil)
     }
 
     @Test func doesNotOverwriteNewerNamespacedValue() {

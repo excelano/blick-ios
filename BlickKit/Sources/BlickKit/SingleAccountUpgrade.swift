@@ -24,6 +24,7 @@ public enum SingleAccountUpgrade {
 
         if let first = store.load().first {
             removeLegacyKeys(in: defaults, ifCopiedTo: first)
+            removeCustomRegistration(from: standard)
             return nil
         }
         guard let account = existing() else { return nil }
@@ -36,8 +37,12 @@ public enum SingleAccountUpgrade {
         }
         store.save([account])
         removeLegacyKeys(in: defaults, ifCopiedTo: account)
-        for key in customRegistrationKeys { standard.removeObject(forKey: key) }
+        removeCustomRegistration(from: standard)
         return account
+    }
+
+    private static func removeCustomRegistration(from standard: UserDefaults) {
+        for key in customRegistrationKeys { standard.removeObject(forKey: key) }
     }
 
     private static func removeLegacyKeys(in defaults: UserDefaults, ifCopiedTo account: Account) {
