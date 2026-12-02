@@ -296,6 +296,7 @@ struct BlickWidgetEntryView: View {
         let presence = entry.snapshot?.presence ?? .unknown
         let isOutOfOffice = entry.snapshot?.isOutOfOffice ?? false
         let isAvailable = presence == .available && !isOutOfOffice
+        let isMixed = entry.snapshot?.isMixed ?? false
         return VStack(spacing: 6) {
             Rectangle()
                 .fill(Brand.textMuted.opacity(0.25))
@@ -305,9 +306,15 @@ struct BlickWidgetEntryView: View {
                 intent: SetPresenceIntent(status: isAvailable ? .busy : .available)
             ) {
                 HStack(spacing: 6) {
-                    StatusGlyph(presence: presence, isOutOfOffice: isOutOfOffice)
-                        .font(.subheadline)
-                    Text(isOutOfOffice ? "Out of Office" : presence.displayName)
+                    if isMixed {
+                        Image(systemName: PresenceStyle.mixed.symbolName)
+                            .font(.subheadline)
+                            .foregroundStyle(PresenceStyle.mixed.tint)
+                    } else {
+                        StatusGlyph(presence: presence, isOutOfOffice: isOutOfOffice)
+                            .font(.subheadline)
+                    }
+                    Text(statusLabel(presence: presence, isOutOfOffice: isOutOfOffice, isMixed: isMixed))
                         .font(.subheadline)
                         .foregroundStyle(.white)
                         .lineLimit(1)
@@ -315,14 +322,19 @@ struct BlickWidgetEntryView: View {
                 }
             }
             .toggleStyle(AvailabilityToggleStyle())
-            .accessibilityLabel(isOutOfOffice
-                ? "Out of office"
-                : "Presence: \(presence.displayName)")
+            .accessibilityLabel(isMixed
+                ? "Presence: \(PresenceStyle.mixed.label)"
+                : isOutOfOffice ? "Out of office" : "Presence: \(presence.displayName)")
             .accessibilityHint(isAvailable
                 ? "Set your status to Busy"
                 : "Set your status to Available")
         }
     }
+}
+
+private func statusLabel(presence: Presence, isOutOfOffice: Bool, isMixed: Bool) -> String {
+    if isMixed { return PresenceStyle.mixed.label }
+    return isOutOfOffice ? "Out of Office" : presence.displayName
 }
 
 /// A switch-style toggle drawn entirely with shapes, so it renders inside a

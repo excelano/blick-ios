@@ -28,6 +28,16 @@ public extension OutOfOfficeGlyph {
     static let tint = Color.purple
 }
 
+/// How a surface shows several accounts whose presences differ: a neutral
+/// glyph and tint that claim no one account's state, beside the fixed label.
+public struct PresenceStyle: Equatable, Sendable {
+    public let symbolName: String
+    public let tint: Color
+    public let label: String
+
+    public static let mixed = PresenceStyle(symbolName: "circle.lefthalf.filled", tint: .gray, label: "Mixed")
+}
+
 /// The status glyph with Out-of-Office taking precedence over presence,
 /// matching how every surface renders state: OOO dominates when on. Collapses
 /// the repeated `if isOutOfOffice { OutOfOfficeGlyph() } else
