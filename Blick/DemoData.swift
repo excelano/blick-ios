@@ -2,12 +2,6 @@
 // Blick
 // Author: David M. Anderson
 // Built with AI assistance (Claude, Anthropic)
-//
-// The sample account state shown in demo/screenshot mode: presence, today's
-// meetings, unread mail, and Teams chats. Professional, work-shaped content with
-// invented people and no real data. Seeded straight into `Inbox` (see
-// `Inbox.loadDemo()`), which then publishes the matching App Group snapshot so
-// the widget and watch show the same day. Compiled out of release builds.
 
 #if DEBUG
 import BlickKit
@@ -150,6 +144,8 @@ enum DemoData {
         ]
     }
 
+    private static let now = Date()
+
     private static let presence: Presence = .available
     private static let customStatusMessage = "Heads-down until noon"
 
@@ -160,11 +156,11 @@ enum DemoData {
     /// A time `minutes` from now, for staging the day around the current clock
     /// so the "next meeting" is always genuinely upcoming in a screenshot.
     private static func fromNow(_ minutes: Double) -> Date {
-        Date().addingTimeInterval(minutes * 60)
+        now.addingTimeInterval(minutes * 60)
     }
 
     private static func ago(_ minutes: Double) -> Date {
-        Date().addingTimeInterval(-minutes * 60)
+        now.addingTimeInterval(-minutes * 60)
     }
 
     private static var nextMeeting: Meeting {
@@ -212,11 +208,6 @@ enum DemoData {
         ]
     }
 
-    /// The agenda screen's demo window: today's three meetings plus a few
-    /// spread across the following days, so the screenshot shows day
-    /// separators and a populated week rather than a single day's list.
-    /// `days` offsets from the start of tomorrow, so entries land on real
-    /// day boundaries regardless of when the screenshot is taken.
     private static var agendaMeetings: [Meeting] {
         [nextMeeting] + laterMeetings + [
             Meeting(

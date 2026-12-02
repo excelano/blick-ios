@@ -314,7 +314,7 @@ struct SettingsView: View {
         let isLast = workday.accounts.accounts.count == 1
         if isLast { dismiss() }
         Task { @MainActor in
-            if isLast {
+            if isLast, !DemoMode.isActive {
                 try? await Task.sleep(for: .milliseconds(50))
                 WatchSignIn.shared.signOut()
             }
