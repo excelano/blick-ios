@@ -47,11 +47,20 @@ enum WatchStandalone {
     }
 
     static func recentEmails() async throws -> [SnapshotEmail] {
-        try await core.fetchWatchEmails(unreadOnly: false, top: browseCap)
+        let emails = try await core.fetchWatchEmails(unreadOnly: false, top: browseCap)
+        guard let account = await WatchTokenProvider.shared.accountID else { return emails }
+        return emails.map {
+            SnapshotEmail(id: $0.id, sender: $0.sender, subject: $0.subject, preview: $0.preview, received: $0.received,
+                          isFlagged: $0.isFlagged, isRead: $0.isRead, account: account)
+        }
     }
 
     static func recentChats() async throws -> [SnapshotChat] {
-        try await core.fetchWatchChats(unreadOnly: false, top: browseCap)
+        let chats = try await core.fetchWatchChats(unreadOnly: false, top: browseCap)
+        guard let account = await WatchTokenProvider.shared.accountID else { return chats }
+        return chats.map {
+            SnapshotChat(id: $0.id, sender: $0.sender, preview: $0.preview, sent: $0.sent, isRead: $0.isRead, account: account)
+        }
     }
 
     static func emailText(id: String) async throws -> String {
