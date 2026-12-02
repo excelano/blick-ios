@@ -23,37 +23,39 @@ public enum AutomaticPresence {
 
 public struct AutomaticPresenceStore: Sendable {
     private let suite: String
+    private let account: String?
 
-    public init(suite: String = BlickSnapshot.appGroupIdentifier) {
+    public init(suite: String = BlickSnapshot.appGroupIdentifier, account: String? = nil) {
         self.suite = suite
+        self.account = account
     }
 
     private var defaults: UserDefaults? { UserDefaults(suiteName: suite) }
 
-    private static let focusKey = "focusPresence"
-    private static let automaticExpiryKey = "automaticPresenceExpiry"
+    private var focusKey: String { AccountKeys.key("focusPresence", account: account) }
+    private var automaticExpiryKey: String { AccountKeys.key("automaticPresenceExpiry", account: account) }
 
     public var focusPresence: Presence? {
-        defaults?.string(forKey: Self.focusKey).flatMap(Presence.init(rawValue:))
+        defaults?.string(forKey: focusKey).flatMap(Presence.init(rawValue:))
     }
 
     public func setFocusPresence(_ presence: Presence?) {
         if let presence {
-            defaults?.set(presence.rawValue, forKey: Self.focusKey)
+            defaults?.set(presence.rawValue, forKey: focusKey)
         } else {
-            defaults?.removeObject(forKey: Self.focusKey)
+            defaults?.removeObject(forKey: focusKey)
         }
     }
 
     public var automaticExpiry: Date? {
-        defaults?.object(forKey: Self.automaticExpiryKey) as? Date
+        defaults?.object(forKey: automaticExpiryKey) as? Date
     }
 
     public func setAutomaticExpiry(_ expiry: Date?) {
         if let expiry {
-            defaults?.set(expiry, forKey: Self.automaticExpiryKey)
+            defaults?.set(expiry, forKey: automaticExpiryKey)
         } else {
-            defaults?.removeObject(forKey: Self.automaticExpiryKey)
+            defaults?.removeObject(forKey: automaticExpiryKey)
         }
     }
 }

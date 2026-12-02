@@ -47,14 +47,16 @@ public struct StarredSender: Codable, Hashable, Identifiable, Sendable {
 /// `displayName`; that is looser, but it is what Graph gives us there.
 public struct StarredSenderStore: Sendable {
     private let suite: String
+    private let account: String?
 
-    public init(suite: String = BlickSnapshot.appGroupIdentifier) {
+    public init(suite: String = BlickSnapshot.appGroupIdentifier, account: String? = nil) {
         self.suite = suite
+        self.account = account
     }
 
     private var defaults: UserDefaults? { UserDefaults(suiteName: suite) }
 
-    private static let key = "starredSenders"
+    private var key: String { AccountKeys.key("starredSenders", account: account) }
 
     /// Every starred sender, ordered for display: by name, case-insensitively,
     /// then by address so ties are stable.
@@ -96,16 +98,16 @@ public struct StarredSenderStore: Sendable {
     }
 
     private func load() -> [StarredSender] {
-        guard let defaults, let data = defaults.data(forKey: Self.key) else { return [] }
+        guard let defaults, let data = defaults.data(forKey: key) else { return [] }
         return (try? JSONDecoder().decode([StarredSender].self, from: data)) ?? []
     }
 
     private func save(_ senders: [StarredSender]) {
         guard let defaults else { return }
         if senders.isEmpty {
-            defaults.removeObject(forKey: Self.key)
+            defaults.removeObject(forKey: key)
         } else if let data = try? JSONEncoder().encode(senders) {
-            defaults.set(data, forKey: Self.key)
+            defaults.set(data, forKey: key)
         }
     }
 }

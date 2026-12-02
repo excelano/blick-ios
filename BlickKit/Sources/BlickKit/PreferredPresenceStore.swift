@@ -31,24 +31,26 @@ public struct PreferredPresenceStore: Sendable {
     public static let pinDuration: TimeInterval = 24 * 60 * 60
 
     private let suite: String
+    private let account: String?
 
-    public init(suite: String = BlickSnapshot.appGroupIdentifier) {
+    public init(suite: String = BlickSnapshot.appGroupIdentifier, account: String? = nil) {
         self.suite = suite
+        self.account = account
     }
 
     private var defaults: UserDefaults? { UserDefaults(suiteName: suite) }
 
-    private static let presenceKey = "preferredPresence"
-    private static let expiryKey = "preferredPresenceExpiry"
+    private var presenceKey: String { AccountKeys.key("preferredPresence", account: account) }
+    private var expiryKey: String { AccountKeys.key("preferredPresenceExpiry", account: account) }
 
     /// The presence we pinned and when it lapses, or `nil` when nothing is
     /// pinned or the pin has already expired. Reading an expired pin clears it,
     /// so the caller can treat `nil` as "back to automatic."
     public func current(now: Date = Date()) -> (presence: Presence, expiry: Date)? {
         guard let defaults,
-              let raw = defaults.string(forKey: Self.presenceKey),
+              let raw = defaults.string(forKey: presenceKey),
               let presence = Presence(rawValue: raw),
-              let expiry = defaults.object(forKey: Self.expiryKey) as? Date else {
+              let expiry = defaults.object(forKey: expiryKey) as? Date else {
             return nil
         }
         guard expiry > now else {
@@ -61,14 +63,14 @@ public struct PreferredPresenceStore: Sendable {
     /// Record a freshly-set pin, expiring `pinDuration` after `now`.
     public func pin(_ presence: Presence, now: Date = Date()) {
         guard let defaults else { return }
-        defaults.set(presence.rawValue, forKey: Self.presenceKey)
-        defaults.set(now.addingTimeInterval(Self.pinDuration), forKey: Self.expiryKey)
+        defaults.set(presence.rawValue, forKey: presenceKey)
+        defaults.set(now.addingTimeInterval(Self.pinDuration), forKey: expiryKey)
     }
 
     /// Drop the pin record — reset-to-auto, or a confirmed clear.
     public func clear() {
         guard let defaults else { return }
-        defaults.removeObject(forKey: Self.presenceKey)
-        defaults.removeObject(forKey: Self.expiryKey)
+        defaults.removeObject(forKey: presenceKey)
+        defaults.removeObject(forKey: expiryKey)
     }
 }

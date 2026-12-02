@@ -45,13 +45,15 @@ public struct NewMessageTracker: Sendable {
     public static let cap = 1000
 
     private let suite: String
+    private let account: String?
 
-    public init(suite: String = BlickSnapshot.appGroupIdentifier) {
+    public init(suite: String = BlickSnapshot.appGroupIdentifier, account: String? = nil) {
         self.suite = suite
+        self.account = account
     }
 
     private var defaults: UserDefaults? { UserDefaults(suiteName: suite) }
-    private static let key = "newMessageTracker"
+    private var key: String { AccountKeys.key("newMessageTracker", account: account) }
 
     /// Record what this refresh saw and report what was not seen before.
     /// Pass `nil` for a channel whose fetch failed: its ledger is left as it
@@ -64,7 +66,7 @@ public struct NewMessageTracker: Sendable {
 
     /// Forget everything, so the next refresh seeds silently. Sign-out.
     public func reset() {
-        defaults?.removeObject(forKey: Self.key)
+        defaults?.removeObject(forKey: key)
     }
 
     /// The diff itself, free of persistence. On an unseeded ledger every id
@@ -100,13 +102,13 @@ public struct NewMessageTracker: Sendable {
     }
 
     private func load() -> State {
-        guard let defaults, let data = defaults.data(forKey: Self.key),
+        guard let defaults, let data = defaults.data(forKey: key),
               let state = try? JSONDecoder().decode(State.self, from: data) else { return State() }
         return state
     }
 
     private func save(_ state: State) {
         guard let defaults, let data = try? JSONEncoder().encode(state) else { return }
-        defaults.set(data, forKey: Self.key)
+        defaults.set(data, forKey: key)
     }
 }
