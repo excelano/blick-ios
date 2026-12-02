@@ -22,19 +22,14 @@ enum Constants {
 
     /// User-supplied client ID if set, otherwise the published default.
     static var effectiveClientID: String {
-        let custom = (UserDefaults.standard.string(forKey: AppStorageKey.customClientID) ?? "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return custom.isEmpty ? PublishedConfig.clientID : custom
+        AccountRegistration.clientID(UserDefaults.standard.string(forKey: AppStorageKey.customClientID) ?? "")
     }
 
     /// `https://login.microsoftonline.com/<tenant>` where `<tenant>` is the
     /// user-supplied Directory (tenant) ID, or the published `organizations`
     /// authority when none is set.
     static var effectiveAuthority: String {
-        let tenant = (UserDefaults.standard.string(forKey: AppStorageKey.customTenantID) ?? "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        if tenant.isEmpty { return PublishedConfig.authority }
-        return "https://login.microsoftonline.com/\(tenant)"
+        AccountRegistration.authority(tenantID: UserDefaults.standard.string(forKey: AppStorageKey.customTenantID) ?? "")
     }
 }
 
