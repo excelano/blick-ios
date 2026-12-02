@@ -4,7 +4,6 @@
 import BlickKit
 import Foundation
 import KlartextUI
-import MSAL
 import UserNotifications
 import os
 
@@ -590,20 +589,9 @@ final class Workday {
         inboxChanged()
     }
 
-    func signIn(_ id: String) async {
-        guard let session = accounts.sessions[id] else {
-            showTransient(Self.ownerNotFoundText, kind: .error)
-            return
-        }
-        do {
-            try await session.signIn()
-        } catch let error as NSError where error.domain == MSALErrorDomain
-            && error.code == MSALError.userCanceled.rawValue {
-            return
-        } catch {
-            showTransient(error.localizedDescription, kind: .error)
-            return
-        }
+    func signIn(_ id: String) async throws {
+        guard let session = accounts.sessions[id] else { throw WorkdayError.ownerNotFound }
+        try await session.signIn()
         let opened = syncInboxes()
         if !opened.isEmpty { await refresh(opened) }
     }
@@ -650,6 +638,11 @@ final class Workday {
         senderInbox(account)?.currentUserDomain
     }
 
+    func adopt(emailId: String, account: String) {
+        guard accounts.accounts.contains(where: { $0.id == account }), inboxes[account] != nil else { return }
+        emailOwners.record([(account: account, keys: [emailId])])
+    }
+
     private func remember(emails: [Email], of inbox: Inbox) {
         emailOwners.record([(account: inbox.accountID, keys: emails.map(\.id))])
     }
@@ -676,19 +669,30 @@ final class Workday {
         }
     }
 
-    private func gather<T>(_ scope: [Inbox],
+    private func gather<T>(_ scope: [Inbox], reportingFailures: Bool = false,
                            _ call: @escaping @Sendable @MainActor (Inbox) async throws -> T) async throws -> [(inbox: Inbox, value: T)] {
         let results = await settle(scope, call)
         var found: [(inbox: Inbox, value: T)] = []
+        var failed: [String] = []
         var firstError: (any Error)?
         for (inbox, result) in zip(scope, results) {
             switch result {
-            case .success(let value): found.append((inbox: inbox, value: value))
-            case .failure(let error): if firstError == nil { firstError = error }
+            case .success(let value):
+                found.append((inbox: inbox, value: value))
+            case .failure(let error):
+                failed.append(inbox.accountID)
+                if firstError == nil { firstError = error }
             }
         }
         if found.isEmpty, let firstError { throw firstError }
+        if reportingFailures, !failed.isEmpty {
+            showTransient(couldNotUpdate(failed), kind: .error)
+        }
         return found
+    }
+
+    private func couldNotUpdate(_ failed: [String]) -> String {
+        "Couldn't update \(failed.map { accounts.label(for: $0) }.joined(separator: ", "))."
     }
 
     // MARK: - Email
@@ -881,14 +885,14 @@ final class Workday {
     // MARK: - Browse and search
 
     func searchEmails(_ query: String) async throws -> [Email] {
-        let found = try await gather(inScope) { try await $0.searchEmails(query) }
+        let found = try await gather(inScope, reportingFailures: true) { try await $0.searchEmails(query) }
         for page in found { remember(emails: page.value, of: page.inbox) }
         if found.count == 1 { return found[0].value }
         return MergeOrder.newestFirst(found.map(\.value), date: \.received)
     }
 
     func recentInbox(before: Date? = nil) async throws -> [Email] {
-        let pages = try await gather(inScope) { try await $0.recentInbox(before: before) }
+        let pages = try await gather(inScope, reportingFailures: true) { try await $0.recentInbox(before: before) }
         for page in pages { remember(emails: page.value, of: page.inbox) }
         if pages.count == 1 { return pages[0].value }
         return Array(MergeOrder.newestFirst(pages.map(\.value), date: \.received).prefix(recentPageSize))
@@ -983,9 +987,9 @@ final class Workday {
                 scope[index].dismissTransientMessage()
             }
         }
-        guard acted.count > 1 else { return }
+        guard acted.count > 1,
+              let describe = scope[acted[0]].pendingUndo?.describe else { return }
         let parts = acted.compactMap { scope[$0].takePendingUndo() }
-        guard let describe = parts.first?.describe else { return }
         setCombinedUndo(Inbox.UndoableBulkAction(
             count: parts.reduce(0) { $0 + $1.count },
             describe: describe,
@@ -1093,8 +1097,7 @@ final class Workday {
         let results = await settle(open.map(\.inbox), change)
         let failed = zip(open, results).filter { (try? $0.1.get()) != true }.map(\.0.account.id)
         if !failed.isEmpty, accounts.accounts.count > 1 {
-            let labels = failed.map { accounts.label(for: $0) }.joined(separator: ", ")
-            showTransient("Couldn't update \(labels).", kind: .error)
+            showTransient(couldNotUpdate(failed), kind: .error)
         }
         guard failed.count == open.count else { return true }
         for case .failure(let error) in results { throw error }
