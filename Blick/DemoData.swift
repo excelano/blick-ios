@@ -15,14 +15,147 @@ import Foundation
 import KlartextUI
 
 enum DemoData {
-    /// The signed-in user's presence and status line for the demo day.
-    static let presence: Presence = .available
-    static let customStatusMessage = "Heads-down until noon"
-    static let isOutOfOffice = false
+    struct Day {
+        let presence: Presence
+        let customStatusMessage: String
+        let summary: BlickSummary
+        let nextMeeting: Meeting
+        let laterMeetings: [Meeting]
+        let agendaMeetings: [Meeting]
+        let browseEmails: [Email]
+    }
+
+    private static let northwindID = "demo-northwind"
+    private static let tailspinID = "demo-tailspin"
+
+    static let accounts = [
+        Account(id: northwindID, clientID: PublishedConfig.clientID, authority: PublishedConfig.authority,
+                homeAccountID: northwindID, address: "alex.morgan@northwind.example", displayName: "Alex Morgan"),
+        Account(id: tailspinID, clientID: PublishedConfig.clientID, authority: PublishedConfig.authority,
+                homeAccountID: tailspinID, address: "alex.morgan@tailspin.example", displayName: "Alex Morgan")
+    ]
+
+    static func day(for account: String) -> Day {
+        account == tailspinID ? tailspin : northwind
+    }
+
+    private static var northwind: Day {
+        Day(presence: presence, customStatusMessage: customStatusMessage, summary: summary,
+            nextMeeting: nextMeeting, laterMeetings: laterMeetings,
+            agendaMeetings: agendaMeetings, browseEmails: browseEmails)
+    }
+
+    private static var tailspin: Day {
+        let today = [tailspinNextMeeting] + tailspinLaterMeetings
+        return Day(
+            presence: .busy,
+            customStatusMessage: "",
+            summary: BlickSummary(emails: tailspinEmails, chats: tailspinChats, totalUnreadEmails: tailspinEmails.count),
+            nextMeeting: tailspinNextMeeting,
+            laterMeetings: tailspinLaterMeetings,
+            agendaMeetings: today + [
+                Meeting(
+                    id: "demo-tsp-mtg-4",
+                    subject: "Customer Advisory Board Prep",
+                    organizer: "Hannah Cole",
+                    organizerEmail: "hannah.cole@tailspin.example",
+                    start: onDay(2, hour: 11),
+                    end: onDay(2, hour: 12),
+                    joinUrl: "https://teams.microsoft.com/l/meetup-join/tsp4",
+                    responseStatus: .accepted,
+                    hasConflict: false,
+                    iCalUId: nil
+                )
+            ],
+            browseEmails: tailspinEmails + [
+                email("demo-tsp-mail-4", from: "Jonas Weber", address: "jonas.weber@tailspin.example",
+                      subject: "Retro notes",
+                      preview: "Three keeps, two changes, and one experiment for next sprint.",
+                      minutesAgo: 1300, isRead: true)
+            ])
+    }
+
+    private static func jointProgramSync(id: String) -> Meeting {
+        Meeting(
+            id: id,
+            subject: "Joint Program Sync",
+            organizer: "Elena Fischer",
+            organizerEmail: "elena.fischer@northwind.example",
+            start: fromNow(100),
+            end: fromNow(130),
+            joinUrl: "https://teams.microsoft.com/l/meetup-join/joint",
+            responseStatus: .accepted,
+            hasConflict: false,
+            iCalUId: "demo-joint-program-sync"
+        )
+    }
+
+    private static var tailspinNextMeeting: Meeting {
+        Meeting(
+            id: "demo-tsp-mtg-1",
+            subject: "Sprint Review — Mobile Squad",
+            organizer: "Jonas Weber",
+            organizerEmail: "jonas.weber@tailspin.example",
+            start: fromNow(40),
+            end: fromNow(70),
+            joinUrl: "https://teams.microsoft.com/l/meetup-join/tsp1",
+            responseStatus: .accepted,
+            hasConflict: false,
+            iCalUId: nil
+        )
+    }
+
+    private static var tailspinLaterMeetings: [Meeting] {
+        [
+            jointProgramSync(id: "demo-tsp-mtg-2"),
+            Meeting(
+                id: "demo-tsp-mtg-3",
+                subject: "Release Readiness Check",
+                organizer: "Hannah Cole",
+                organizerEmail: "hannah.cole@tailspin.example",
+                start: fromNow(240),
+                end: fromNow(270),
+                joinUrl: "https://teams.microsoft.com/l/meetup-join/tsp3",
+                responseStatus: .accepted,
+                hasConflict: false,
+                iCalUId: nil
+            )
+        ]
+    }
+
+    private static var tailspinEmails: [Email] {
+        [
+            email("demo-tsp-mail-1", from: "Jonas Weber", address: "jonas.weber@tailspin.example",
+                  subject: "Sprint review agenda",
+                  preview: "Demo order is in the invite. Can you cover the release-train update at the end?",
+                  minutesAgo: 22),
+            email("demo-tsp-mail-2", from: "Hannah Cole", address: "hannah.cole@tailspin.example",
+                  subject: "Release notes draft",
+                  preview: "First pass at the customer-facing notes. The migration section still needs your eyes.",
+                  minutesAgo: 75, isFlagged: true),
+            email("demo-tsp-mail-3", from: "Tailspin People Team", address: "people@tailspin.example",
+                  subject: "Benefits enrollment closes Friday",
+                  preview: "Confirm or update your elections in the portal before the window closes.",
+                  minutesAgo: 260)
+        ]
+    }
+
+    private static var tailspinChats: [ChatMessage] {
+        [
+            ChatMessage(
+                chatId: "demo-tsp-chat-1", topic: "", from: "Hannah Cole",
+                preview: "Can you join the release call at four?", sent: ago(18),
+                otherParticipants: [], webUrl: "https://teams.microsoft.com/l/chat/tsp1"
+            )
+        ]
+    }
+
+    private static let presence: Presence = .available
+    private static let customStatusMessage = "Heads-down until noon"
 
     /// Unread mail is capped at what the summary renders; the header shows
     /// "+ N more unread" from this total minus the visible rows.
-    static let totalUnreadEmails = 14
+    private static let totalUnreadEmails = 14
 
     /// A time `minutes` from now, for staging the day around the current clock
     /// so the "next meeting" is always genuinely upcoming in a screenshot.
@@ -34,7 +167,7 @@ enum DemoData {
         Date().addingTimeInterval(-minutes * 60)
     }
 
-    static var nextMeeting: Meeting {
+    private static var nextMeeting: Meeting {
         Meeting(
             id: "demo-mtg-1",
             subject: "Portfolio Review — Steering Committee",
@@ -49,8 +182,9 @@ enum DemoData {
         )
     }
 
-    static var laterMeetings: [Meeting] {
+    private static var laterMeetings: [Meeting] {
         [
+            jointProgramSync(id: "demo-mtg-joint"),
             Meeting(
                 id: "demo-mtg-2",
                 subject: "1:1 with Marcus Reid",
@@ -83,7 +217,7 @@ enum DemoData {
     /// separators and a populated week rather than a single day's list.
     /// `days` offsets from the start of tomorrow, so entries land on real
     /// day boundaries regardless of when the screenshot is taken.
-    static var agendaMeetings: [Meeting] {
+    private static var agendaMeetings: [Meeting] {
         [nextMeeting] + laterMeetings + [
             Meeting(
                 id: "demo-mtg-4",
@@ -166,7 +300,7 @@ enum DemoData {
         )
     }
 
-    static var emails: [Email] {
+    private static var emails: [Email] {
         [
             email("demo-mail-1", from: "Marcus Reid", address: "marcus.reid@northwind.example",
                   subject: "Re: FY26 budget scenarios",
@@ -198,7 +332,7 @@ enum DemoData {
     /// The full-inbox browse list (read and unread, newest first) behind the
     /// Email header — the unread front plus a few already-read messages so the
     /// browse view and its search read like a real mailbox.
-    static var browseEmails: [Email] {
+    private static var browseEmails: [Email] {
         emails + [
             email("demo-mail-7", from: "Calendar", address: "calendar@northwind.example",
                   subject: "Accepted: Architecture review",
@@ -219,7 +353,7 @@ enum DemoData {
         ]
     }
 
-    static var chats: [ChatMessage] {
+    private static var chats: [ChatMessage] {
         [
             // 1:1 chats carry no topic (as Graph reports them), so the row shows
             // the message preview. The group chat keeps its topic.
@@ -241,7 +375,7 @@ enum DemoData {
         ]
     }
 
-    static var summary: BlickSummary {
+    private static var summary: BlickSummary {
         BlickSummary(emails: emails, chats: chats, totalUnreadEmails: totalUnreadEmails)
     }
 

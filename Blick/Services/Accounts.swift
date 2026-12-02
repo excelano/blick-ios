@@ -15,10 +15,16 @@ final class Accounts {
     @ObservationIgnored private var msalApps: [String: MSALPublicClientApplication] = [:]
     private let store = AccountsStore()
     private let logger = Logger(subsystem: "com.excelano.checkin", category: "auth")
+    #if DEBUG
+    @ObservationIgnored private var isDemo = false
+    #endif
 
     private init() {}
 
     static func load() -> Accounts {
+        #if DEBUG
+        if DemoMode.isActive { return demo() }
+        #endif
         let loaded = Accounts()
         let legacyClientID = Constants.effectiveClientID
         let legacyAuthority = Constants.effectiveAuthority
@@ -40,7 +46,22 @@ final class Accounts {
         return loaded
     }
 
+    #if DEBUG
+    private static func demo() -> Accounts {
+        let demo = Accounts()
+        demo.isDemo = true
+        demo.accounts = DemoData.accounts
+        for account in demo.accounts {
+            demo.sessions[account.id] = AccountSession(demoAccount: account)
+        }
+        return demo
+    }
+    #endif
+
     func add(clientID: String, tenantID: String) async throws -> Account {
+        #if DEBUG
+        if isDemo { throw AuthError.demoMode }
+        #endif
         let clientID = AccountRegistration.clientID(clientID)
         let authority = AccountRegistration.authority(tenantID: tenantID)
         let app = try msalApp(clientID: clientID, authority: authority)
@@ -85,6 +106,9 @@ final class Accounts {
         sessions[id]?.remove()
         sessions[id] = nil
         accounts.removeAll { $0.id == id }
+        #if DEBUG
+        if isDemo { return }
+        #endif
         store.save(accounts)
     }
 

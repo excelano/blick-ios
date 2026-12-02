@@ -305,11 +305,12 @@ final class Inbox {
     /// and watch show the same demo day. No Graph, no auth — for App Store
     /// screenshots only. Compiled out of release builds.
     func loadDemo() {
-        summary = DemoData.summary
-        currentPresence = DemoData.presence
-        customStatusMessage = DemoData.customStatusMessage
-        isOutOfOffice = DemoData.isOutOfOffice
-        loadTodayMeetings(next: DemoData.nextMeeting, laterToday: DemoData.laterMeetings)
+        let day = DemoData.day(for: accountID)
+        summary = day.summary
+        currentPresence = day.presence
+        customStatusMessage = day.customStatusMessage
+        isOutOfOffice = false
+        loadTodayMeetings(next: day.nextMeeting, laterToday: day.laterMeetings)
         lastRefreshFailed = false
         onChange?()
     }
@@ -644,7 +645,7 @@ final class Inbox {
     func refreshAgenda(days: Int = Inbox.agendaDayCount) async throws {
         #if DEBUG
         if DemoMode.isActive {
-            loadAgendaMeetings(DemoData.agendaMeetings)
+            loadAgendaMeetings(DemoData.day(for: accountID).agendaMeetings)
             recomputeConflicts()
             return
         }
@@ -659,7 +660,7 @@ final class Inbox {
     func meetings(from start: Date, to end: Date) async throws -> [Meeting] {
         #if DEBUG
         if DemoMode.isActive {
-            return DemoData.agendaMeetings.filter { $0.start >= start && $0.start < end }
+            return DemoData.day(for: accountID).agendaMeetings.filter { $0.start >= start && $0.start < end }
         }
         #endif
         return try await graphClient.eventsInRange(start: start, end: end)
@@ -1997,7 +1998,7 @@ final class Inbox {
         #if DEBUG
         if DemoMode.isActive {
             let needle = trimmed.lowercased()
-            return DemoData.browseEmails.filter {
+            return DemoData.day(for: accountID).browseEmails.filter {
                 $0.subject.lowercased().contains(needle)
                     || $0.from.lowercased().contains(needle)
                     || $0.preview.lowercased().contains(needle)
@@ -2012,7 +2013,7 @@ final class Inbox {
     /// the caller owns the result.
     func recentInbox(before: Date? = nil) async throws -> [Email] {
         #if DEBUG
-        if DemoMode.isActive { return before == nil ? DemoData.browseEmails : [] }
+        if DemoMode.isActive { return before == nil ? DemoData.day(for: accountID).browseEmails : [] }
         #endif
         return try await graphClient.recentInbox(before: before)
     }

@@ -11,7 +11,7 @@ final class AccountSession {
     let account: Account
     private(set) var needsSignIn: Bool
 
-    private let msalApp: MSALPublicClientApplication
+    private let msalApp: MSALPublicClientApplication?
     private let isHeldElsewhere: (String) -> Bool
     private let logger = Logger(subsystem: "com.excelano.checkin", category: "auth")
 
@@ -22,15 +22,25 @@ final class AccountSession {
         needsSignIn = (try? msalApp.account(forIdentifier: account.homeAccountID)) == nil
     }
 
+    #if DEBUG
+    init(demoAccount: Account) {
+        account = demoAccount
+        msalApp = nil
+        isHeldElsewhere = { _ in false }
+        needsSignIn = false
+    }
+    #endif
+
     var homeTenantId: String? {
         msalAccount?.homeAccountId?.tenantId
     }
 
     private var msalAccount: MSALAccount? {
-        try? msalApp.account(forIdentifier: account.homeAccountID)
+        try? msalApp?.account(forIdentifier: account.homeAccountID)
     }
 
     func accessToken(enableTeams: Bool) async throws -> String {
+        guard let msalApp else { throw AuthError.signInRequired }
         guard let msalAccount else {
             needsSignIn = true
             throw AuthError.signInRequired
@@ -48,6 +58,7 @@ final class AccountSession {
     }
 
     func signIn() async throws {
+        guard let msalApp else { throw AuthError.signInRequired }
         let result = try await msalApp.acquireTokenInteractively(loginHint: account.address, promptType: .default)
         let signedIn = result.account.homeAccountId?.identifier
         guard signedIn == account.homeAccountID else {
@@ -66,7 +77,7 @@ final class AccountSession {
 
     private func remove(_ msalAccount: MSALAccount) {
         do {
-            try msalApp.remove(msalAccount)
+            try msalApp?.remove(msalAccount)
         } catch {
             logger.error("MSAL remove(account) failed: \(error.localizedDescription, privacy: .public)")
         }
@@ -142,6 +153,9 @@ enum AuthError: LocalizedError {
     case adminConsentRequired(code: String?)
     case wrongAccount(address: String)
     case alreadyAdded
+    #if DEBUG
+    case demoMode
+    #endif
 
     var errorDescription: String? {
         switch self {
@@ -168,6 +182,10 @@ enum AuthError: LocalizedError {
             return "That sign-in was for a different account. Sign in as \(address)."
         case .alreadyAdded:
             return "That account is already added."
+        #if DEBUG
+        case .demoMode:
+            return "Demo mode doesn't add accounts."
+        #endif
         }
     }
 }
