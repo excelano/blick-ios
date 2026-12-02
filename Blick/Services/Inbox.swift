@@ -641,7 +641,12 @@ final class Inbox {
     }
 
     func meetings(from start: Date, to end: Date) async throws -> [Meeting] {
-        try await graphClient.eventsInRange(start: start, end: end)
+        #if DEBUG
+        if DemoMode.isActive {
+            return DemoData.agendaMeetings.filter { $0.start >= start && $0.start < end }
+        }
+        #endif
+        return try await graphClient.eventsInRange(start: start, end: end)
     }
 
     func scheduleMeeting(subject: String, notes: String, start: Date, end: Date,

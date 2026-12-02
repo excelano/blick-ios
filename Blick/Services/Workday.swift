@@ -37,6 +37,7 @@ final class Workday {
 
     @ObservationIgnored private var publishScheduled = false
     @ObservationIgnored private var changeCount = 0
+    @ObservationIgnored private var badgeTask: Task<Void, Never>?
     @ObservationIgnored private var transientExpiryTask: Task<Void, Never>?
     @ObservationIgnored private var didRequestBadgeAuthorization = false
     @ObservationIgnored private let dailyBriefNotification = DailyBriefNotification()
@@ -50,6 +51,7 @@ final class Workday {
         viewedChoice = UserDefaults.standard.string(forKey: AppStorageKey.viewedAccount)
         syncInboxes()
         observeAccounts()
+        if inboxes.isEmpty { inboxChanged() }
     }
 
     var viewed: String {
@@ -352,8 +354,12 @@ final class Workday {
     }
 
     func refresh(fetchAllEmails: Bool = false) async {
+        await refresh(openInboxList, fetchAllEmails: fetchAllEmails)
+    }
+
+    private func refresh(_ list: [Inbox], fetchAllEmails: Bool = false) async {
         await withTaskGroup(of: Void.self) { group in
-            for inbox in openInboxList {
+            for inbox in list {
                 group.addTask { await inbox.refresh(fetchAllEmails: fetchAllEmails) }
             }
         }
@@ -405,8 +411,9 @@ final class Workday {
     }
 
     private func accountsChanged() {
-        for inbox in syncInboxes() {
-            Task { await inbox.refresh() }
+        let opened = syncInboxes()
+        if !opened.isEmpty {
+            Task { await refresh(opened) }
         }
         observeAccounts()
     }
@@ -481,7 +488,11 @@ final class Workday {
                 logger.error("publish: couldn't encode or open App Group defaults")
             }
         }
-        Task { await updateAppBadge() }
+        let previousBadge = badgeTask
+        badgeTask = Task {
+            await previousBadge?.value
+            await updateAppBadge()
+        }
     }
 
     func publishSolarClock(_ clock: SolarClock?) {
@@ -525,7 +536,7 @@ final class Workday {
                 found = try await entry.inbox.meetings(from: fire, to: dayEnd)
             } catch {
                 logger.error("daily brief meetings failed: \(error.localizedDescription, privacy: .public)")
-                return
+                continue
             }
             let label = labeled ? accounts.label(for: entry.account.id) : nil
             meetings += found.filter { $0.start >= fire }.map { .init(subject: $0.subject, start: $0.start, label: label) }
