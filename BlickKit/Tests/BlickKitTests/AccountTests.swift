@@ -43,6 +43,13 @@ struct AccountTests {
         #expect(AccountLabel.shortName(for: a, among: [a]) == "localhost")
     }
 
+    @Test func shortNameOfAnAddressWithoutAnAtSign() {
+        let a = account(address: "contoso.com")
+        #expect(AccountLabel.shortName(for: a, among: [a]) == "contoso")
+        let b = account(address: "david")
+        #expect(AccountLabel.shortName(for: b, among: [b]) == "david")
+    }
+
     @Test func storeRoundTripsInOrder() {
         let suite = "test.\(UUID())"
         defer { UserDefaults().removePersistentDomain(forName: suite) }

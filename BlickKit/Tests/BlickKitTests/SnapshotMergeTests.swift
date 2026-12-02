@@ -105,6 +105,62 @@ struct SnapshotMergeTests {
         #expect(decoded.unreadEmailCount == 2)
     }
 
+    @Test func snapshotFromAnOlderBuildDecodes() throws {
+        let json = """
+        {"updatedAt": 0, "nextMeetingSubject": "Standup", "nextMeetingStart": 600,
+         "unreadEmailCount": 4, "chatCount": 1, "presence": "busy", "isOutOfOffice": false}
+        """
+        let decoded = try JSONDecoder().decode(BlickSnapshot.self, from: Data(json.utf8))
+        #expect(decoded.updatedAt == Date(timeIntervalSinceReferenceDate: 0))
+        #expect(decoded.nextMeetingSubject == "Standup")
+        #expect(decoded.nextMeetingEnd == nil)
+        #expect(decoded.unreadEmailCount == 4)
+        #expect(decoded.presence == .busy)
+        #expect(decoded.laterMeetings.isEmpty)
+        #expect(decoded.topEmails.isEmpty)
+        #expect(decoded.topChats.isEmpty)
+        #expect(decoded.accountPresences == nil)
+        #expect(!decoded.isMixed)
+    }
+
+    @Test func snapshotItemsFromAnOlderBuildHaveNoAccount() throws {
+        let json = """
+        {"updatedAt": 0, "unreadEmailCount": 1, "chatCount": 1, "presence": "away", "isOutOfOffice": true,
+         "topEmails": [{"id": "e1", "sender": "s", "subject": "x", "preview": "", "received": 0}],
+         "topChats": [{"id": "c1", "sender": "s", "preview": "", "sent": 0}]}
+        """
+        let decoded = try JSONDecoder().decode(BlickSnapshot.self, from: Data(json.utf8))
+        #expect(decoded.topEmails.map(\.id) == ["e1"])
+        #expect(decoded.topEmails.first?.account == nil)
+        #expect(decoded.topEmails.first?.isRead == false)
+        #expect(decoded.topChats.first?.account == nil)
+        #expect(decoded.isOutOfOffice)
+    }
+
+    @Test func mergedWithNoPartsIsEmptyAndOffline() {
+        let merged = BlickSnapshot.merged([], now: now)
+        #expect(merged.updatedAt == now)
+        #expect(merged.unreadEmailCount == 0)
+        #expect(merged.chatCount == 0)
+        #expect(merged.presence == .offline)
+        #expect(!merged.isOutOfOffice)
+        #expect(merged.nextMeetingSubject == nil)
+        #expect(merged.topEmails.isEmpty)
+        #expect(merged.accountPresences == nil)
+    }
+
+    @Test func patchingAnUnknownAccountChangesNothing() {
+        let merged = BlickSnapshot.merged([
+            ("a", "a", snapshot(presence: .away)),
+            ("b", "b", snapshot(presence: .busy)),
+        ], now: now)
+        let patched = merged.settingStatus(account: "z", presence: .available, isOutOfOffice: true)
+        #expect(patched.accountPresences == merged.accountPresences)
+        #expect(patched.presence == .away)
+        #expect(!patched.isOutOfOffice)
+        #expect(patched.isMixed)
+    }
+
     @Test func mergedSnapshotRoundTrips() throws {
         let a = snapshot(presence: .away, topEmails: [email("a1", minutesAgo: 5)])
         let b = snapshot(presence: .busy)
@@ -173,6 +229,20 @@ struct SnapshotMergeTests {
         #expect(replaced.accountPresences?.map(\.presence) == [.busy, .busy])
         #expect(replaced.presence == .busy)
         #expect(!replaced.isMixed)
+    }
+
+    @Test func replacingAnAccountMissingFromThePresencesKeepsThePresences() {
+        let merged = BlickSnapshot.merged([
+            ("a", "contoso", snapshot(presence: .away, topEmails: [email("a1", minutesAgo: 5), email("a2", minutesAgo: 50)])),
+            ("b", "fabrikam", snapshot(presence: .busy, topEmails: [email("b1", minutesAgo: 20)])),
+        ], now: now)
+        let fresh = snapshot(presence: .available, topEmails: [email("c1", minutesAgo: 1)])
+        let replaced = merged.replacingAccount("c", with: fresh)
+        #expect(replaced.accountPresences == merged.accountPresences)
+        #expect(replaced.presence == .away)
+        #expect(replaced.isMixed)
+        #expect(replaced.topEmails.map(\.id) == ["c1", "a1"])
+        #expect(replaced.topEmails.map(\.account) == ["c", "a"])
     }
 
     @Test func replacingAccountWithoutAccountPresencesTakesThePart() {

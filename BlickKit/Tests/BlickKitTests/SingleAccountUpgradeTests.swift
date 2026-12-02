@@ -86,6 +86,7 @@ struct SingleAccountUpgradeTests {
         defer { tearDown() }
         seedLegacyKeys()
         _ = SingleAccountUpgrade.run(existing: { account }, suite: suite, standard: standard)
+        #expect(defaults.object(forKey: "starredSenders") == nil)
         defaults.set("late", forKey: "starredSenders")
         var called = false
         let second = SingleAccountUpgrade.run(existing: { called = true; return account }, suite: suite, standard: standard)
@@ -93,6 +94,22 @@ struct SingleAccountUpgradeTests {
         #expect(!called)
         #expect(AccountsStore(suite: suite).load() == [account])
         #expect(defaults.string(forKey: AccountKeys.key("starredSenders", account: "a1")) == "legacy-starredSenders")
+        #expect(defaults.object(forKey: "starredSenders") == nil)
+    }
+
+    @Test func resumeKeepsALegacyKeyThatWasNeverCopied() {
+        defer { tearDown() }
+        seedLegacyKeys()
+        AccountsStore(suite: suite).save([account])
+        let copied = AccountKeys.accountScopedKeys.dropFirst()
+        for key in copied {
+            defaults.set("legacy-\(key)", forKey: AccountKeys.key(key, account: "a1"))
+        }
+        let uncopied = AccountKeys.accountScopedKeys[0]
+        _ = SingleAccountUpgrade.run(existing: { nil }, suite: suite, standard: standard)
+        #expect(defaults.string(forKey: uncopied) == "legacy-\(uncopied)")
+        #expect(defaults.object(forKey: AccountKeys.key(uncopied, account: "a1")) == nil)
+        for key in copied { #expect(defaults.object(forKey: key) == nil) }
     }
 
     @Test func unreadableListIsLeftAlone() {
