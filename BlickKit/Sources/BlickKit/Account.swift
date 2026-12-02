@@ -5,8 +5,6 @@
 
 import Foundation
 
-/// One signed-in Microsoft 365 account and the app registration it signed in
-/// with. `id` is the Microsoft Entra object ID of the user.
 public struct Account: Codable, Equatable, Identifiable, Sendable {
     public let id: String
     public let clientID: String
