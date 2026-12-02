@@ -32,4 +32,15 @@ struct PresenceAgreementTests {
         let all = [entry("b", .busy), entry("a", .away), entry("c", .busy)]
         #expect(PresenceAgreement.of(all) == .mixed(all))
     }
+
+    @Test func flipFromAgreedAvailableIsDoNotDisturb() {
+        #expect(PresenceAgreement.flipTarget(.agreed(.available, isOutOfOffice: false)) == .doNotDisturb)
+        #expect(PresenceAgreement.flipTarget(.agreed(.busy, isOutOfOffice: false)) == .available)
+        #expect(PresenceAgreement.flipTarget(nil) == .available)
+    }
+
+    @Test func flipFromMixedIsAvailableWhateverTheFirstAccountShows() {
+        #expect(PresenceAgreement.flipTarget(.mixed([entry("a", .available), entry("b", .busy)])) == .available)
+        #expect(PresenceAgreement.flipTarget(.mixed([entry("a", .busy), entry("b", .available)])) == .available)
+    }
 }

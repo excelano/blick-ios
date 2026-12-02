@@ -26,12 +26,11 @@ struct CurrentPresenceIntent: AppIntent {
         try await workday.refreshForIntent()
 
         let totals = workday.totals
-        let presence = totals.currentPresence
         let statement = IntentSpeech.presence(totals.presence)
 
         // After reporting, offer a one-tap flip: anything but Available flips to
         // Available; Available flips to Do Not Disturb.
-        let target: Presence = presence == .available ? .doNotDisturb : .available
+        let target = PresenceAgreement.flipTarget(totals.presence)
 
         try await requestConfirmation(
             dialog: "\(statement) Shall I change it to \(target.displayName)?"

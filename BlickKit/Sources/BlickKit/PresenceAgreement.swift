@@ -31,4 +31,9 @@ public enum PresenceAgreement: Equatable, Sendable {
         }
         return agree ? .agreed(first.presence, isOutOfOffice: first.isOutOfOffice) : .mixed(presences)
     }
+
+    public static func flipTarget(_ agreement: PresenceAgreement?) -> Presence {
+        if case .agreed(.available, _) = agreement { return .doNotDisturb }
+        return .available
+    }
 }
