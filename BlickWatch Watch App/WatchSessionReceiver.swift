@@ -212,14 +212,14 @@ final class WatchSessionReceiver: NSObject {
     /// the snapshot preview it already has.
     @MainActor
     func requestEmailBody(id: String, account: String?) async -> String? {
-        if let body = await requestBody(kind: .fetchEmailBody, id: id) { return body }
+        if let body = await requestBody(kind: .fetchEmailBody, id: id, account: account) { return body }
         return await standalone(on: account) { try await WatchStandalone.emailText(id: id) }
     }
 
     /// Ask the phone for a chat's recent transcript. Same fallback semantics.
     @MainActor
     func requestChatBody(id: String, account: String?) async -> String? {
-        if let body = await requestBody(kind: .fetchChatBody, id: id) { return body }
+        if let body = await requestBody(kind: .fetchChatBody, id: id, account: account) { return body }
         return await standalone(on: account) { try await WatchStandalone.chatText(id: id) }
     }
 
@@ -275,14 +275,14 @@ final class WatchSessionReceiver: NSObject {
     /// Send an email reply-all from the wrist and wait for the phone's ack.
     @MainActor
     func sendReplyEmail(id: String, account: String?, text: String) async -> ReplyOutcome {
-        if let acknowledged = await sendReply(kind: .replyEmail, id: id, text: text) { return acknowledged ? .sent : .failed }
+        if let acknowledged = await sendReply(kind: .replyEmail, id: id, account: account, text: text) { return acknowledged ? .sent : .failed }
         return await standaloneReply(on: account) { try await WatchStandalone.replyToEmail(id: id, text: text) }
     }
 
     /// Send a Teams chat reply from the wrist. Same ack semantics.
     @MainActor
     func sendReplyChat(id: String, account: String?, text: String) async -> ReplyOutcome {
-        if let acknowledged = await sendReply(kind: .replyChat, id: id, text: text) { return acknowledged ? .sent : .failed }
+        if let acknowledged = await sendReply(kind: .replyChat, id: id, account: account, text: text) { return acknowledged ? .sent : .failed }
         return await standaloneReply(on: account) { try await WatchStandalone.replyToChat(id: id, text: text) }
     }
 
@@ -293,7 +293,7 @@ final class WatchSessionReceiver: NSObject {
     }
 
     @MainActor
-    private func sendReply(kind: ActionKind, id: String, text: String) async -> Bool? {
+    private func sendReply(kind: ActionKind, id: String, account: String?, text: String) async -> Bool? {
         guard WCSession.isSupported() else { return nil }
         let session = WCSession.default
         // Same activation/reachability grace window the body fetch uses.
@@ -305,7 +305,7 @@ final class WatchSessionReceiver: NSObject {
         guard session.activationState == .activated, session.isReachable else { return nil }
         return await withCheckedContinuation { continuation in
             session.sendMessage(
-                [WireKey.actionKind: kind.rawValue, WireKey.id: id, WireKey.text: text],
+                Self.tagged([WireKey.actionKind: kind.rawValue, WireKey.id: id, WireKey.text: text], account: account),
                 replyHandler: { reply in
                     continuation.resume(returning: reply[WireKey.ok] as? Bool ?? false)
                 },
@@ -317,7 +317,7 @@ final class WatchSessionReceiver: NSObject {
     }
 
     @MainActor
-    private func requestBody(kind: ActionKind, id: String) async -> String? {
+    private func requestBody(kind: ActionKind, id: String, account: String?) async -> String? {
         guard WCSession.isSupported() else { return nil }
         let session = WCSession.default
         // Same activation/reachability grace window the refresh request uses:
@@ -330,7 +330,7 @@ final class WatchSessionReceiver: NSObject {
         guard session.activationState == .activated, session.isReachable else { return nil }
         return await withCheckedContinuation { continuation in
             session.sendMessage(
-                [WireKey.actionKind: kind.rawValue, WireKey.id: id],
+                Self.tagged([WireKey.actionKind: kind.rawValue, WireKey.id: id], account: account),
                 replyHandler: { reply in
                     continuation.resume(returning: reply[WireKey.body] as? String)
                 },
@@ -341,7 +341,13 @@ final class WatchSessionReceiver: NSObject {
         }
     }
 
+    private static func tagged(_ payload: [String: Any], account: String?) -> [String: Any] {
+        guard let account else { return payload }
+        return payload.merging([WireKey.account: account]) { current, _ in current }
+    }
+
     private func send(_ payload: [String: Any], account: String? = nil) {
+        let payload = Self.tagged(payload, account: account)
         guard WCSession.isSupported() else { return }
         let session = WCSession.default
         guard session.activationState == .activated else {
@@ -489,6 +495,7 @@ final class WatchSessionReceiver: NSObject {
         static let text = "text"
         static let ok = "ok"
         static let items = "items"
+        static let account = "account"
     }
 
     enum ActionKind: String {

@@ -23,15 +23,15 @@ final class PhoneConnectivity: NSObject {
     private let setPresence: (Presence) async throws -> Void
     private let setOutOfOffice: (Bool) async throws -> Void
     private let refresh: () async -> Void
-    private let fetchEmailBody: (String) async -> String?
-    private let fetchChatBody: (String) async -> String?
-    private let markEmailRead: (String) async -> Void
-    private let markChatRead: (String) async -> Void
-    private let markEmailUnread: (String) async -> Void
-    private let markChatUnread: (String) async -> Void
-    private let setEmailFlagged: (String, Bool) async -> Void
-    private let replyEmail: (String, String) async -> Bool
-    private let replyChat: (String, String) async -> Bool
+    private let fetchEmailBody: (String, String?) async -> String?
+    private let fetchChatBody: (String, String?) async -> String?
+    private let markEmailRead: (String, String?) async -> Void
+    private let markChatRead: (String, String?) async -> Void
+    private let markEmailUnread: (String, String?) async -> Void
+    private let markChatUnread: (String, String?) async -> Void
+    private let setEmailFlagged: (String, String?, Bool) async -> Void
+    private let replyEmail: (String, String?, String) async -> Bool
+    private let replyChat: (String, String?, String) async -> Bool
     private let fetchMoreEmails: () async -> [SnapshotEmail]
     private let fetchMoreChats: () async -> [SnapshotChat]
     private let logger = Logger(subsystem: "com.excelano.checkin", category: "phone-connectivity")
@@ -40,15 +40,15 @@ final class PhoneConnectivity: NSObject {
         setPresence: @escaping (Presence) async throws -> Void,
         setOutOfOffice: @escaping (Bool) async throws -> Void,
         refresh: @escaping () async -> Void,
-        fetchEmailBody: @escaping (String) async -> String?,
-        fetchChatBody: @escaping (String) async -> String?,
-        markEmailRead: @escaping (String) async -> Void,
-        markChatRead: @escaping (String) async -> Void,
-        markEmailUnread: @escaping (String) async -> Void,
-        markChatUnread: @escaping (String) async -> Void,
-        setEmailFlagged: @escaping (String, Bool) async -> Void,
-        replyEmail: @escaping (String, String) async -> Bool,
-        replyChat: @escaping (String, String) async -> Bool,
+        fetchEmailBody: @escaping (String, String?) async -> String?,
+        fetchChatBody: @escaping (String, String?) async -> String?,
+        markEmailRead: @escaping (String, String?) async -> Void,
+        markChatRead: @escaping (String, String?) async -> Void,
+        markEmailUnread: @escaping (String, String?) async -> Void,
+        markChatUnread: @escaping (String, String?) async -> Void,
+        setEmailFlagged: @escaping (String, String?, Bool) async -> Void,
+        replyEmail: @escaping (String, String?, String) async -> Bool,
+        replyChat: @escaping (String, String?, String) async -> Bool,
         fetchMoreEmails: @escaping () async -> [SnapshotEmail],
         fetchMoreChats: @escaping () async -> [SnapshotChat]
     ) {
@@ -119,6 +119,7 @@ final class PhoneConnectivity: NSObject {
             logger.error("handleAction: missing or unknown kind")
             return
         }
+        let account = payload[WireKey.account] as? String
         switch kind {
         case .setPresence:
             guard let raw = payload[WireKey.presence] as? String,
@@ -158,32 +159,32 @@ final class PhoneConnectivity: NSObject {
                 logger.error("handleAction(markEmailRead): missing id")
                 return
             }
-            Task { @MainActor in await self.markEmailRead(id) }
+            Task { @MainActor in await self.markEmailRead(id, account) }
         case .markChatRead:
             guard let id = payload[WireKey.id] as? String else {
                 logger.error("handleAction(markChatRead): missing id")
                 return
             }
-            Task { @MainActor in await self.markChatRead(id) }
+            Task { @MainActor in await self.markChatRead(id, account) }
         case .markEmailUnread:
             guard let id = payload[WireKey.id] as? String else {
                 logger.error("handleAction(markEmailUnread): missing id")
                 return
             }
-            Task { @MainActor in await self.markEmailUnread(id) }
+            Task { @MainActor in await self.markEmailUnread(id, account) }
         case .markChatUnread:
             guard let id = payload[WireKey.id] as? String else {
                 logger.error("handleAction(markChatUnread): missing id")
                 return
             }
-            Task { @MainActor in await self.markChatUnread(id) }
+            Task { @MainActor in await self.markChatUnread(id, account) }
         case .setEmailFlagged:
             guard let id = payload[WireKey.id] as? String,
                   let flagged = payload[WireKey.flagged] as? Bool else {
                 logger.error("handleAction(setEmailFlagged): missing id or flag")
                 return
             }
-            Task { @MainActor in await self.setEmailFlagged(id, flagged) }
+            Task { @MainActor in await self.setEmailFlagged(id, account, flagged) }
         case .fetchEmailBody, .fetchChatBody, .replyEmail, .replyChat,
              .fetchMoreEmails, .fetchMoreChats:
             // Data / acknowledged requests are served by `handleRequest` over
@@ -204,6 +205,7 @@ final class PhoneConnectivity: NSObject {
             reply([:])
             return
         }
+        let account = payload[WireKey.account] as? String
         switch kind {
         case .fetchEmailBody, .fetchChatBody:
             guard let id = payload[WireKey.id] as? String else {
@@ -211,8 +213,8 @@ final class PhoneConnectivity: NSObject {
                 return
             }
             let body = kind == .fetchEmailBody
-                ? await fetchEmailBody(id)
-                : await fetchChatBody(id)
+                ? await fetchEmailBody(id, account)
+                : await fetchChatBody(id, account)
             reply(body.map { [WireKey.body: $0] } ?? [:])
         case .replyEmail, .replyChat:
             // A watch reply is a real send that needs the phone, so it comes
@@ -224,8 +226,8 @@ final class PhoneConnectivity: NSObject {
                 return
             }
             let ok = kind == .replyEmail
-                ? await replyEmail(id, text)
-                : await replyChat(id, text)
+                ? await replyEmail(id, account, text)
+                : await replyChat(id, account, text)
             reply([WireKey.ok: ok])
         case .fetchMoreEmails:
             let items = await fetchMoreEmails()
@@ -251,6 +253,7 @@ final class PhoneConnectivity: NSObject {
         static let text = "text"
         static let ok = "ok"
         static let items = "items"
+        static let account = "account"
     }
 
     enum ActionKind: String {

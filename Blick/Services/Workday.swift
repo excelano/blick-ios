@@ -1182,32 +1182,56 @@ final class Workday {
 
     // MARK: - Watch relay
 
-    func markEmailReadFromWatch(emailId: String) async {
-        await emailOwner(emailId)?.markEmailReadFromWatch(emailId: emailId)
+    private func watchOwnership(_ byOwner: Ownership, account: String?) -> Ownership {
+        switch WatchItemRoute.decide(itemAccount: account, listed: accounts.accounts.map(\.id), open: Set(inboxes.keys)) {
+        case .byOwner: byOwner
+        case .account(let id): Ownership(inbox: inboxes[id], isRemoved: false)
+        case .drop: Ownership(inbox: nil, isRemoved: true)
+        }
     }
 
-    func markEmailUnreadFromWatch(emailId: String) async {
-        await emailOwner(emailId)?.markEmailUnreadFromWatch(emailId: emailId)
+    private func watchEmailOwner(_ id: String, account: String?) -> Inbox? {
+        route(watchOwnership(ownership(ofEmail: id), account: account))
     }
 
-    func markChatReadFromWatch(chatId: String) async {
-        await chatOwner(chatId)?.markChatReadFromWatch(chatId: chatId)
+    private func watchChatOwner(_ chatId: String, account: String?) -> Inbox? {
+        route(watchOwnership(ownership(ofChat: chatId), account: account))
     }
 
-    func markChatUnreadFromWatch(chatId: String) async {
-        await chatOwner(chatId)?.markChatUnreadFromWatch(chatId: chatId)
+    func markEmailReadFromWatch(emailId: String, account: String?) async {
+        await watchEmailOwner(emailId, account: account)?.markEmailReadFromWatch(emailId: emailId)
     }
 
-    func setEmailFlaggedFromWatch(emailId: String, isFlagged: Bool) async {
-        await emailOwner(emailId)?.setEmailFlaggedFromWatch(emailId: emailId, isFlagged: isFlagged)
+    func markEmailUnreadFromWatch(emailId: String, account: String?) async {
+        await watchEmailOwner(emailId, account: account)?.markEmailUnreadFromWatch(emailId: emailId)
     }
 
-    func replyToEmailFromWatch(emailId: String, text: String) async -> Bool {
-        await emailOwner(emailId)?.replyToEmailFromWatch(emailId: emailId, text: text) ?? false
+    func markChatReadFromWatch(chatId: String, account: String?) async {
+        await watchChatOwner(chatId, account: account)?.markChatReadFromWatch(chatId: chatId)
     }
 
-    func replyToChatFromWatch(chatId: String, text: String) async -> Bool {
-        await chatOwner(chatId)?.replyToChatFromWatch(chatId: chatId, text: text) ?? false
+    func markChatUnreadFromWatch(chatId: String, account: String?) async {
+        await watchChatOwner(chatId, account: account)?.markChatUnreadFromWatch(chatId: chatId)
+    }
+
+    func setEmailFlaggedFromWatch(emailId: String, account: String?, isFlagged: Bool) async {
+        await watchEmailOwner(emailId, account: account)?.setEmailFlaggedFromWatch(emailId: emailId, isFlagged: isFlagged)
+    }
+
+    func replyToEmailFromWatch(emailId: String, account: String?, text: String) async -> Bool {
+        await watchEmailOwner(emailId, account: account)?.replyToEmailFromWatch(emailId: emailId, text: text) ?? false
+    }
+
+    func replyToChatFromWatch(chatId: String, account: String?, text: String) async -> Bool {
+        await watchChatOwner(chatId, account: account)?.replyToChatFromWatch(chatId: chatId, text: text) ?? false
+    }
+
+    func emailTextForWatch(emailId: String, account: String?) async -> String? {
+        try? await watchEmailOwner(emailId, account: account)?.emailPlainText(emailId: emailId)
+    }
+
+    func chatTextForWatch(chatId: String, account: String?) async -> String? {
+        try? await watchChatOwner(chatId, account: account)?.chatThreadText(chatId: chatId)
     }
 
     func recentEmailsForWatch() async -> [SnapshotEmail] {
