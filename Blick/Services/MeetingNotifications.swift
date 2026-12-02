@@ -89,4 +89,13 @@ final class MeetingNotifications {
         }
         center.removePendingNotificationRequests(withIdentifiers: ids)
     }
+
+    func removeAll() async {
+        await UNUserNotificationCenter.current().removePendingAndDelivered(withPrefix: accountPrefix)
+    }
+
+    static func clearLegacy(knownAccountIDs: Set<String>) async {
+        await UNUserNotificationCenter.current()
+            .removePendingAndDelivered(withLegacyPrefix: "blick.meeting.", knownAccountIDs: knownAccountIDs)
+    }
 }

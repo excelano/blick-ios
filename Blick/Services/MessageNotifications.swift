@@ -54,6 +54,15 @@ final class MessageNotifications {
         }
     }
 
+    func removeAll() async {
+        await UNUserNotificationCenter.current().removePendingAndDelivered(withPrefix: accountPrefix)
+    }
+
+    static func clearLegacy(knownAccountIDs: Set<String>) async {
+        await UNUserNotificationCenter.current()
+            .removePendingAndDelivered(withLegacyPrefix: "blick.message.", knownAccountIDs: knownAccountIDs)
+    }
+
     /// A chat's identity for dedupe. `ChatMessage.id` is a per-instance
     /// UUID, so the thread plus the last message's timestamp stands in: a
     /// new message in the same thread has a new timestamp. Chats without a

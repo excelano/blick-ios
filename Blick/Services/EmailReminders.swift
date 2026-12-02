@@ -54,4 +54,31 @@ final class EmailReminders {
         }
         return dates
     }
+
+    func removeAll() async {
+        await UNUserNotificationCenter.current().removePendingAndDelivered(withPrefix: accountPrefix)
+    }
+
+    static func adoptLegacy(accountID: String) async {
+        let center = UNUserNotificationCenter.current()
+        let legacyPrefix = "blick.reminder."
+        let scopedPrefix = legacyPrefix + accountID + "."
+        for request in await center.pendingNotificationRequests() {
+            guard request.identifier.hasPrefix(legacyPrefix),
+                  request.content.userInfo["account"] == nil else { continue }
+            let content = request.content.mutableCopy() as! UNMutableNotificationContent
+            content.userInfo["account"] = accountID
+            let adopted = UNNotificationRequest(
+                identifier: scopedPrefix + request.identifier.dropFirst(legacyPrefix.count),
+                content: content,
+                trigger: request.trigger
+            )
+            do {
+                try await center.add(adopted)
+                center.removePendingNotificationRequests(withIdentifiers: [request.identifier])
+            } catch {
+                continue
+            }
+        }
+    }
 }

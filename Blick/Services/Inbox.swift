@@ -7,7 +7,6 @@ import BlickGraph
 import BlickKit
 import Foundation
 import KlartextUI
-import UserNotifications
 import os
 
 @MainActor @Observable
@@ -274,13 +273,9 @@ final class Inbox {
         if teamsEnabled, (try? await session.accessToken(enableTeams: teamsEnabled)) != nil {
             try? await graphClient.clearSessionPresence(sessionId: presenceSessionId)
         }
-        let prefixes = [meetingNotifications.accountPrefix, messageNotifications.accountPrefix, emailReminders.accountPrefix]
-        let isOurs: (String) -> Bool = { id in prefixes.contains { id.hasPrefix($0) } }
-        let center = UNUserNotificationCenter.current()
-        let pending = await center.pendingNotificationRequests().map(\.identifier)
-        let delivered = await center.deliveredNotifications().map(\.request.identifier)
-        center.removePendingNotificationRequests(withIdentifiers: pending.filter(isOurs))
-        center.removeDeliveredNotifications(withIdentifiers: delivered.filter(isOurs))
+        await meetingNotifications.removeAll()
+        await messageNotifications.removeAll()
+        await emailReminders.removeAll()
         reminders = [:]
         let defaults = UserDefaults(suiteName: BlickSnapshot.appGroupIdentifier)
         for key in AccountKeys.accountScopedKeys {
