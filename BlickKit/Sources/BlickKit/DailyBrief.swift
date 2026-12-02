@@ -7,10 +7,12 @@ public struct DailyBrief: Equatable, Sendable {
     public struct Meeting: Equatable, Sendable {
         public let subject: String
         public let start: Date
+        public let label: String?
 
-        public init(subject: String, start: Date) {
+        public init(subject: String, start: Date, label: String? = nil) {
             self.subject = subject
             self.start = start
+            self.label = label
         }
     }
 
@@ -27,7 +29,8 @@ public struct DailyBrief: Equatable, Sendable {
         let sorted = meetings.sorted { $0.start < $1.start }
         let title: String
         if let first = sorted.first {
-            title = "First up: \(first.subject) at \(timeStyle(first.start))"
+            let subject = first.label.map { "\(first.subject) (\($0))" } ?? first.subject
+            title = "First up: \(subject) at \(timeStyle(first.start))"
         } else {
             title = "No meetings today"
         }

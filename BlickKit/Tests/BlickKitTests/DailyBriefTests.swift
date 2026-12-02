@@ -26,6 +26,18 @@ struct DailyBriefTests {
         #expect(brief.body == "2 meetings today, 4 unread emails, 1 unread chat.")
     }
 
+    @Test func briefTitleCarriesLabel() {
+        let brief = DailyBrief.compose(meetings: [.init(subject: "Standup", start: date(11, 23, 9), label: "contoso")],
+                                       unreadEmails: 0, unreadChats: 0, timeStyle: { _ in "9:00" })
+        #expect(brief.title == "First up: Standup (contoso) at 9:00")
+    }
+
+    @Test func briefTitleWithoutLabelIsUnchanged() {
+        let brief = DailyBrief.compose(meetings: [.init(subject: "Standup", start: date(11, 23, 9))],
+                                       unreadEmails: 0, unreadChats: 0, timeStyle: { _ in "9:00" })
+        #expect(brief.title == "First up: Standup at 9:00")
+    }
+
     @Test func singleMeetingSkipsTheCount() {
         let brief = DailyBrief.compose(meetings: [.init(subject: "Review", start: date(11, 23, 9))],
                                        unreadEmails: 1, unreadChats: 0, timeStyle: label)

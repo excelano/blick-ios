@@ -75,8 +75,11 @@ public struct SnapshotEmail: Codable, Hashable, Identifiable {
     /// the unread front), but the on-demand "load more" relay brings back the
     /// recent inbox — read and unread — so the rows need to tell them apart.
     public let isRead: Bool
+    /// The account the message belongs to; nil for a snapshot written before
+    /// several accounts were supported.
+    public let account: String?
 
-    public init(id: String, sender: String, subject: String, preview: String, received: Date, isFlagged: Bool = false, isRead: Bool = false) {
+    public init(id: String, sender: String, subject: String, preview: String, received: Date, isFlagged: Bool = false, isRead: Bool = false, account: String? = nil) {
         self.id = id
         self.sender = sender
         self.subject = subject
@@ -84,10 +87,11 @@ public struct SnapshotEmail: Codable, Hashable, Identifiable {
         self.received = received
         self.isFlagged = isFlagged
         self.isRead = isRead
+        self.account = account
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, sender, subject, preview, received, isFlagged, isRead
+        case id, sender, subject, preview, received, isFlagged, isRead, account
     }
 
     /// Backward-compat decode for snapshots written before `isFlagged` /
@@ -102,6 +106,12 @@ public struct SnapshotEmail: Codable, Hashable, Identifiable {
         received = try c.decode(Date.self, forKey: .received)
         isFlagged = try c.decodeIfPresent(Bool.self, forKey: .isFlagged) ?? false
         isRead = try c.decodeIfPresent(Bool.self, forKey: .isRead) ?? false
+        account = try c.decodeIfPresent(String.self, forKey: .account)
+    }
+
+    fileprivate func tagged(_ account: String) -> SnapshotEmail {
+        SnapshotEmail(id: id, sender: sender, subject: subject, preview: preview, received: received,
+                      isFlagged: isFlagged, isRead: isRead, account: account)
     }
 }
 
@@ -116,17 +126,21 @@ public struct SnapshotChat: Codable, Hashable, Identifiable {
     /// Whether the chat is read. False for the pushed unread list; the "load
     /// more" relay brings back recent read and unread chats to browse deeper.
     public let isRead: Bool
+    /// The account the chat belongs to; nil for a snapshot written before
+    /// several accounts were supported.
+    public let account: String?
 
-    public init(id: String, sender: String, preview: String, sent: Date, isRead: Bool = false) {
+    public init(id: String, sender: String, preview: String, sent: Date, isRead: Bool = false, account: String? = nil) {
         self.id = id
         self.sender = sender
         self.preview = preview
         self.sent = sent
         self.isRead = isRead
+        self.account = account
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, sender, preview, sent, isRead
+        case id, sender, preview, sent, isRead, account
     }
 
     /// Backward-compat decode for snapshots written before `isRead` existed —
@@ -138,6 +152,11 @@ public struct SnapshotChat: Codable, Hashable, Identifiable {
         preview = try c.decode(String.self, forKey: .preview)
         sent = try c.decode(Date.self, forKey: .sent)
         isRead = try c.decodeIfPresent(Bool.self, forKey: .isRead) ?? false
+        account = try c.decodeIfPresent(String.self, forKey: .account)
+    }
+
+    fileprivate func tagged(_ account: String) -> SnapshotChat {
+        SnapshotChat(id: id, sender: sender, preview: preview, sent: sent, isRead: isRead, account: account)
     }
 }
 
@@ -177,6 +196,9 @@ public struct BlickSnapshot: Codable {
     public let topEmails: [SnapshotEmail]
     /// The top unread chats, newest first, for the watch's chat list.
     public let topChats: [SnapshotChat]
+    /// Each account's presence when the snapshot merges several accounts;
+    /// nil for a single account or a snapshot from before multiple accounts.
+    public let accountPresences: [AccountPresence]?
 
     public init(
         updatedAt: Date,
@@ -191,7 +213,8 @@ public struct BlickSnapshot: Codable {
         isOutOfOffice: Bool,
         laterMeetings: [SnapshotMeeting] = [],
         topEmails: [SnapshotEmail] = [],
-        topChats: [SnapshotChat] = []
+        topChats: [SnapshotChat] = [],
+        accountPresences: [AccountPresence]? = nil
     ) {
         self.updatedAt = updatedAt
         self.nextMeetingSubject = nextMeetingSubject
@@ -206,6 +229,7 @@ public struct BlickSnapshot: Codable {
         self.laterMeetings = laterMeetings
         self.topEmails = topEmails
         self.topChats = topChats
+        self.accountPresences = accountPresences
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -222,6 +246,7 @@ public struct BlickSnapshot: Codable {
         case laterMeetings
         case topEmails
         case topChats
+        case accountPresences
     }
 
     /// Custom decode so a snapshot written before `laterMeetings` or
@@ -244,6 +269,22 @@ public struct BlickSnapshot: Codable {
         laterMeetings = try c.decodeIfPresent([SnapshotMeeting].self, forKey: .laterMeetings) ?? []
         topEmails = try c.decodeIfPresent([SnapshotEmail].self, forKey: .topEmails) ?? []
         topChats = try c.decodeIfPresent([SnapshotChat].self, forKey: .topChats) ?? []
+        accountPresences = try c.decodeIfPresent([AccountPresence].self, forKey: .accountPresences)
+    }
+
+    /// True when several accounts are merged and their presences differ.
+    public var isMixed: Bool {
+        guard let accountPresences, case .mixed = PresenceAgreement.of(accountPresences) else { return false }
+        return true
+    }
+
+    /// The agreed presence of the accounts, or the first account's when they differ.
+    private static func summarized(_ presences: [AccountPresence]) -> (presence: Presence, isOutOfOffice: Bool)? {
+        switch PresenceAgreement.of(presences) {
+        case .agreed(let presence, let isOutOfOffice): (presence, isOutOfOffice)
+        case .mixed(let all): (all[0].presence, all[0].isOutOfOffice)
+        case nil: nil
+        }
     }
 
     /// A copy with only the presence and Out-of-Office fields replaced.
@@ -264,7 +305,74 @@ public struct BlickSnapshot: Codable {
             isOutOfOffice: isOutOfOffice,
             laterMeetings: laterMeetings,
             topEmails: topEmails,
-            topChats: topChats
+            topChats: topChats,
+            accountPresences: accountPresences
+        )
+    }
+
+    /// A copy with one account's presence replaced and the overall presence
+    /// recomputed. Without per-account presences it replaces the overall
+    /// fields, as `settingStatus(presence:isOutOfOffice:)` does.
+    public func settingStatus(account: String, presence: Presence, isOutOfOffice: Bool) -> BlickSnapshot {
+        guard let accountPresences else {
+            return settingStatus(presence: presence, isOutOfOffice: isOutOfOffice)
+        }
+        let updated = accountPresences.map {
+            $0.account == account
+                ? AccountPresence(account: $0.account, label: $0.label, presence: presence, isOutOfOffice: isOutOfOffice)
+                : $0
+        }
+        let summary = Self.summarized(updated)
+        return BlickSnapshot(
+            updatedAt: updatedAt,
+            nextMeetingSubject: nextMeetingSubject,
+            nextMeetingStart: nextMeetingStart,
+            nextMeetingEnd: nextMeetingEnd,
+            nextMeetingOrganizer: nextMeetingOrganizer,
+            nextMeetingJoinUrl: nextMeetingJoinUrl,
+            unreadEmailCount: unreadEmailCount,
+            chatCount: chatCount,
+            presence: summary?.presence ?? presence,
+            isOutOfOffice: summary?.isOutOfOffice ?? isOutOfOffice,
+            laterMeetings: laterMeetings,
+            topEmails: topEmails,
+            topChats: topChats,
+            accountPresences: updated
+        )
+    }
+
+    /// One snapshot over several accounts' snapshots: counts summed, meetings
+    /// interleaved from the first not-yet-ended one, top emails and chats
+    /// newest first (capped to the largest part's count) and tagged with
+    /// their account.
+    public static func merged(_ parts: [(account: String, label: String, snapshot: BlickSnapshot)], now: Date) -> BlickSnapshot {
+        let meetings = MergeOrder.earliestFirst(
+            parts.map { $0.snapshot.todayMeetings().filter { $0.end > now } }, date: \.start)
+        let emails = MergeOrder.newestFirst(
+            parts.map { part in part.snapshot.topEmails.map { $0.tagged(part.account) } }, date: \.received)
+        let chats = MergeOrder.newestFirst(
+            parts.map { part in part.snapshot.topChats.map { $0.tagged(part.account) } }, date: \.sent)
+        let presences = parts.map {
+            AccountPresence(account: $0.account, label: $0.label,
+                            presence: $0.snapshot.presence, isOutOfOffice: $0.snapshot.isOutOfOffice)
+        }
+        let summary = summarized(presences)
+        let next = meetings.first
+        return BlickSnapshot(
+            updatedAt: parts.map(\.snapshot.updatedAt).max() ?? now,
+            nextMeetingSubject: next?.subject,
+            nextMeetingStart: next?.start,
+            nextMeetingEnd: next?.end,
+            nextMeetingOrganizer: next?.organizer,
+            nextMeetingJoinUrl: next?.joinUrl,
+            unreadEmailCount: parts.map(\.snapshot.unreadEmailCount).reduce(0, +),
+            chatCount: parts.map(\.snapshot.chatCount).reduce(0, +),
+            presence: summary?.presence ?? .offline,
+            isOutOfOffice: summary?.isOutOfOffice ?? false,
+            laterMeetings: Array(meetings.dropFirst()),
+            topEmails: Array(emails.prefix(parts.map(\.snapshot.topEmails.count).max() ?? 0)),
+            topChats: Array(chats.prefix(parts.map(\.snapshot.topChats.count).max() ?? 0)),
+            accountPresences: parts.count > 1 ? presences : nil
         )
     }
 
@@ -367,6 +475,17 @@ public struct BlickSnapshot: Codable {
             existing
                 .settingStatus(presence: presence, isOutOfOffice: isOutOfOffice)
                 .saveToAppGroup()
+        }
+        reloadStatusSurfaces()
+    }
+
+    /// Patch one account's presence in the last-written snapshot and reload
+    /// surfaces; the overall presence follows the accounts' agreement.
+    public static func patchAndReload(account: String, presence: Presence, isOutOfOffice: Bool, suite: String = appGroupIdentifier) {
+        if let existing = loadFromAppGroup(suite: suite) {
+            existing
+                .settingStatus(account: account, presence: presence, isOutOfOffice: isOutOfOffice)
+                .saveToAppGroup(suite: suite)
         }
         reloadStatusSurfaces()
     }
