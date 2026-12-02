@@ -18,8 +18,18 @@ import MSAL
 /// call hits that cache rather than the network. Holding no mutable state
 /// ourselves keeps the provider trivially Sendable.
 final class WidgetTokenProvider: GraphTokenProvider {
+    private let account: Account?
+
+    init(account: Account) {
+        self.account = account
+    }
+
+    init() {
+        account = nil
+    }
+
     func graphAccessToken() async throws -> String {
-        let config = widgetEffectiveConfig()
+        let config = account.map { (clientID: $0.clientID, authority: $0.authority) } ?? legacyRegistration()
         guard let authorityURL = URL(string: config.authority) else {
             throw WidgetTokenError.notConfigured
         }
@@ -36,24 +46,30 @@ final class WidgetTokenProvider: GraphTokenProvider {
         )
         msalConfig.cacheConfig.keychainSharingGroup = "com.microsoft.adalcache"
         let app = try MSALPublicClientApplication(configuration: msalConfig)
-        guard let account = try app.allAccounts().first else {
-            throw WidgetTokenError.notAuthenticated
+        let msalAccount = if let account {
+            try? app.account(forIdentifier: account.homeAccountID)
+        } else {
+            try? app.allAccounts().first
         }
-        let params = MSALSilentTokenParameters(scopes: GraphScopes.all, account: account)
-        return try await app.acquireTokenSilent(with: params).accessToken
+        guard let msalAccount else {
+            throw WidgetTokenError.needsSignIn
+        }
+        let params = MSALSilentTokenParameters(scopes: GraphScopes.all, account: msalAccount)
+        do {
+            return try await app.acquireTokenSilent(with: params).accessToken
+        } catch let error as NSError where error.domain == MSALErrorDomain
+            && error.code == MSALError.interactionRequired.rawValue {
+            throw WidgetTokenError.needsSignIn
+        }
     }
 }
 
 enum WidgetTokenError: Error {
     case notConfigured
-    case notAuthenticated
+    case needsSignIn
 }
 
-/// The MSAL config the widget needs to match the app's, read from the App
-/// Group the app writes. Falls back to the published defaults when the app
-/// hasn't written a custom (self-hosted) Azure registration. Shared by the
-/// token provider and the status-action session heartbeat.
-func widgetEffectiveConfig() -> (clientID: String, authority: String) {
+func legacyRegistration() -> (clientID: String, authority: String) {
     let defaults = UserDefaults(suiteName: BlickSnapshot.appGroupIdentifier)
     let clientID = defaults?.string(forKey: BlickSnapshot.effectiveClientIDKey)
         ?? PublishedConfig.clientID
