@@ -184,7 +184,10 @@ final class WatchSessionReceiver: NSObject {
         do {
             let fresh = try await WatchStandalone.snapshot()
             let account = await WatchTokenProvider.shared.accountID
-            apply(account.flatMap { snapshot?.replacingAccount($0, with: fresh) } ?? fresh)
+            guard let refreshed = BlickSnapshot.standaloneRefreshed(current: snapshot, fresh: fresh, watchAccount: account) else {
+                return false
+            }
+            apply(refreshed)
             return true
         } catch {
             logger.error("standalone refresh failed: \(error.localizedDescription, privacy: .public)")

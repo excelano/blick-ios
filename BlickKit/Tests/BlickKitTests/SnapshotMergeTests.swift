@@ -182,4 +182,23 @@ struct SnapshotMergeTests {
         #expect(replaced.topEmails.map(\.id) == ["new"])
         #expect(replaced.presence == .away)
     }
+    @Test func standaloneRefreshKeepsAMergedSnapshotForAWatchWithoutAnAccount() {
+        let merged = BlickSnapshot.merged([("a", "a", snapshot()), ("b", "b", snapshot())], now: now)
+        let fresh = snapshot(topEmails: [email("new", minutesAgo: 1)])
+        #expect(BlickSnapshot.standaloneRefreshed(current: merged, fresh: fresh, watchAccount: nil) == nil)
+    }
+
+    @Test func standaloneRefreshReplacesTheWatchAccountInAMergedSnapshot() {
+        let merged = BlickSnapshot.merged([("a", "a", snapshot()), ("b", "b", snapshot())], now: now)
+        let fresh = snapshot(topEmails: [email("new", minutesAgo: 1)])
+        let refreshed = BlickSnapshot.standaloneRefreshed(current: merged, fresh: fresh, watchAccount: "a")
+        #expect(refreshed?.topEmails.map(\.account) == ["a"])
+        #expect(refreshed?.accountPresences?.count == 2)
+    }
+
+    @Test func standaloneRefreshTakesTheFreshSnapshotForOneAccount() {
+        let fresh = snapshot(topEmails: [email("new", minutesAgo: 1)])
+        #expect(BlickSnapshot.standaloneRefreshed(current: snapshot(), fresh: fresh, watchAccount: nil)?.topEmails.map(\.id) == ["new"])
+        #expect(BlickSnapshot.standaloneRefreshed(current: nil, fresh: fresh, watchAccount: "a")?.topEmails.map(\.id) == ["new"])
+    }
 }

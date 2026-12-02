@@ -376,6 +376,12 @@ public struct BlickSnapshot: Codable {
         )
     }
 
+    public static func standaloneRefreshed(current: BlickSnapshot?, fresh: BlickSnapshot, watchAccount: String?) -> BlickSnapshot? {
+        guard let current else { return fresh }
+        guard let watchAccount else { return current.accountPresences == nil ? fresh : nil }
+        return current.replacingAccount(watchAccount, with: fresh)
+    }
+
     public func replacingAccount(_ account: String, with part: BlickSnapshot) -> BlickSnapshot {
         guard accountPresences != nil else { return part }
         let patched = settingStatus(account: account, presence: part.presence, isOutOfOffice: part.isOutOfOffice)

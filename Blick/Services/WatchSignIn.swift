@@ -25,6 +25,7 @@ final class WatchSignIn {
     }
 
     private(set) var state: State
+    private var pendingAccountID: String?
 
     private static let callbackScheme = "msauth.\(Bundle.main.bundleIdentifier ?? "com.excelano.checkin").watchkitapp"
     private static let signedInKey = "watchSignedIn"
@@ -65,7 +66,7 @@ final class WatchSignIn {
                 Field.code: code,
                 Field.state: state,
             ])
-            UserDefaults.standard.set(account.id, forKey: AppStorageKey.watchAccount)
+            pendingAccountID = account.id
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
             state = persistedState
         } catch {
@@ -85,10 +86,15 @@ final class WatchSignIn {
 
     func handleReport(_ result: String) {
         if result == WatchSignInWire.Report.signedIn {
+            if let pendingAccountID {
+                UserDefaults.standard.set(pendingAccountID, forKey: AppStorageKey.watchAccount)
+            }
+            pendingAccountID = nil
             setSignedIn(true)
         } else if result == WatchSignInWire.Report.signedOut {
             setSignedIn(false)
         } else if result.hasPrefix(WatchSignInWire.Report.failedPrefix) {
+            pendingAccountID = nil
             state = .failed(String(result.dropFirst(WatchSignInWire.Report.failedPrefix.count)))
         }
     }
