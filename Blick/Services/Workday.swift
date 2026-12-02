@@ -67,6 +67,7 @@ final class Workday {
     private var lastSender: String?
     private(set) var signingIn: String?
 
+    @ObservationIgnored private var removing: Set<String> = []
     @ObservationIgnored private var publishScheduled = false
     @ObservationIgnored private var changeCount = 0
     @ObservationIgnored private var badgeTask: Task<Void, Never>?
@@ -461,7 +462,9 @@ final class Workday {
     @discardableResult
     private func syncInboxes() -> [Inbox] {
         let listed = Set(accounts.accounts.map(\.id))
-        let signedIn = accounts.accounts.filter { accounts.sessions[$0.id].map { !$0.needsSignIn } ?? false }
+        let signedIn = accounts.accounts.filter {
+            !removing.contains($0.id) && accounts.sessions[$0.id].map { !$0.needsSignIn } ?? false
+        }
         let keep = Set(signedIn.map(\.id))
         var dropped = false
         for (id, inbox) in inboxes where !keep.contains(id) {
@@ -603,6 +606,8 @@ final class Workday {
     // MARK: - Accounts
 
     func removeAccount(_ id: String) async {
+        removing.insert(id)
+        defer { removing.remove(id) }
         let inbox = inboxes[id] ?? accounts.sessions[id].map(makeInbox)
         inbox?.onChange = nil
         inboxes[id] = nil
