@@ -42,7 +42,7 @@ final class Accounts {
         }
 
         if let existing = accounts.first(where: { $0.homeAccountID == homeAccountID }) {
-            if existing.clientID != clientID || existing.authority != authority {
+            if existing.clientID != clientID {
                 removeQuietly(result.account, from: app)
             }
             throw AuthError.alreadyAdded
@@ -88,7 +88,7 @@ final class Accounts {
             let app = try msalApp(clientID: account.clientID, authority: account.authority)
             sessions[account.id] = AccountSession(account: account, msalApp: app) { [weak self] homeAccountID in
                 self?.accounts.contains {
-                    $0.homeAccountID == homeAccountID && $0.clientID == account.clientID && $0.authority == account.authority
+                    $0.homeAccountID == homeAccountID && $0.clientID == account.clientID
                 } ?? false
             }
         } catch {
