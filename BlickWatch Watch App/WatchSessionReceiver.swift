@@ -418,10 +418,7 @@ final class WatchSessionReceiver: NSObject {
 
     @MainActor
     private func standalone<T>(on account: String?, _ work: () async throws -> T) async -> T? {
-        guard await canActStandalone(on: account) else {
-            announce(Self.needsPhoneText)
-            return nil
-        }
+        guard await canActStandalone(on: account) else { return nil }
         return await standalone(work)
     }
 
