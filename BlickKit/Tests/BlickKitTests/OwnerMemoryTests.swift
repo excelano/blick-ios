@@ -37,4 +37,22 @@ struct OwnerMemoryTests {
         #expect(memory.owner(of: "x") == nil)
         #expect(memory.owner(of: "y") == "b")
     }
+
+    @Test func forgetRemembersTheKeysItDropped() {
+        var memory = OwnerMemory<String>()
+        memory.record([(account: "a", keys: ["x"]), (account: "b", keys: ["y"])])
+        memory.forget(account: "a")
+        #expect(memory.isForgotten("x"))
+        #expect(!memory.isForgotten("y"))
+        #expect(!memory.isForgotten("never-seen"))
+    }
+
+    @Test func recordingAForgottenKeyAgainGivesItAnOwner() {
+        var memory = OwnerMemory<String>()
+        memory.record([(account: "a", keys: ["x"])])
+        memory.forget(account: "a")
+        memory.record([(account: "b", keys: ["x"])])
+        #expect(memory.owner(of: "x") == "b")
+        #expect(!memory.isForgotten("x"))
+    }
 }

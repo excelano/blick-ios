@@ -192,6 +192,7 @@ final class Inbox {
     @ObservationIgnored private let logger = Logger(subsystem: "com.excelano.checkin", category: "inbox")
 
     private var didFetchUserID = false
+    private var isClosed = false
 
     private var lastRefreshedAt: Date?
 
@@ -284,6 +285,7 @@ final class Inbox {
     }
 
     func close() async {
+        isClosed = true
         undoExpiryTask?.cancel()
         transientMessageExpiryTask?.cancel()
         if teamsEnabled, (try? await session.accessToken(enableTeams: teamsEnabled)) != nil {
@@ -329,6 +331,7 @@ final class Inbox {
         // called and the real account is never involved.
         if DemoMode.isActive { loadDemo(); return }
         #endif
+        guard !isClosed else { return }
         var anyFailed = false
         // `fetchUserID` powers two features now: Teams unread-chat
         // filtering (only when teamsEnabled) and external-sender
@@ -364,6 +367,7 @@ final class Inbox {
         currentPresence = fetchedPresence
         customStatusMessage = fetchedMessage
         isOutOfOffice = await oooT
+        guard !isClosed else { return }
         await reconcileAutomaticPresence()
         lastRefreshedAt = Date()
         lastRefreshFailed = anyFailed || meetingsResult.failed || emailsResult.failed || chatsFailed
@@ -984,6 +988,7 @@ final class Inbox {
     /// summary. Toggled by the `meetingNotifications` AppStorage flag, so
     /// flipping it off in Settings and refreshing clears any pending alerts.
     private func rescheduleMeetingNotificationsIfEnabled() async {
+        guard !isClosed else { return }
         let enabled = UserDefaults.standard.bool(forKey: AppStorageKey.meetingNotifications)
         guard enabled, summary != nil else {
             await meetingNotifications.clearAll()
@@ -1021,6 +1026,7 @@ final class Inbox {
     /// does not notify from the next background run. A channel whose fetch
     /// failed passes `nil` and leaves its ledger alone.
     private func nudgeNewMessages(emails: [Email]?, chats: [ChatMessage]?) async {
+        guard !isClosed else { return }
         let result = newMessageTracker.record(
             emailIds: emails?.map(\.id),
             chatKeys: chats?.compactMap(MessageNotifications.key(for:))
@@ -1174,7 +1180,7 @@ final class Inbox {
     }
 
     func reconcileAutomaticPresence() async {
-        guard teamsEnabled, !isOutOfOffice else { return }
+        guard teamsEnabled, !isOutOfOffice, !isClosed else { return }
         await adoptActiveFocusFilter()
         if UserDefaults.standard.bool(forKey: AppStorageKey.offlineOutsideWorkingHours) {
             await loadWorkingHours()
@@ -1500,6 +1506,7 @@ final class Inbox {
     // MARK: - Email reminders
 
     func remind(_ email: Email, at date: Date) async {
+        guard !isClosed else { return }
         guard await emailReminders.schedule(email, at: date, label: notificationLabel) else {
             showTransient("Couldn't set a reminder. Allow notifications for Blick in Settings.", kind: .error)
             return
@@ -1518,7 +1525,7 @@ final class Inbox {
     }
 
     private func followReminder(of email: Email, to newId: String) async {
-        guard let date = reminders[email.id] else { return }
+        guard !isClosed, let date = reminders[email.id] else { return }
         emailReminders.cancel(emailId: email.id)
         _ = await emailReminders.schedule(email.with(id: newId), at: date, label: notificationLabel)
         await reloadReminders()

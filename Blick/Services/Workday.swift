@@ -132,18 +132,31 @@ final class Workday {
         return scope.count == 1 ? scope[0] : nil
     }
 
-    func owner(ofEmail id: String) -> Inbox? {
-        if let owner = emailOwners.owner(of: id).flatMap({ inboxes[$0] }) { return owner }
-        return openInboxList.first { $0.reminders[id] != nil }
+    private struct Ownership {
+        let inbox: Inbox?
+        let isRemoved: Bool
     }
 
-    func owner(ofChat chatId: String) -> Inbox? {
-        chatOwners.owner(of: chatId).flatMap { inboxes[$0] }
+    private func ownership(ofEmail id: String) -> Ownership {
+        if let owner = emailOwners.owner(of: id).flatMap({ inboxes[$0] }) { return Ownership(inbox: owner, isRemoved: false) }
+        if emailOwners.isForgotten(id) { return Ownership(inbox: nil, isRemoved: true) }
+        return Ownership(inbox: openInboxList.first { $0.reminders[id] != nil }, isRemoved: false)
     }
 
-    func owner(ofMeeting id: String) -> Inbox? {
-        meetingOwners.owner(of: id).flatMap { inboxes[$0] }
+    private func ownership(ofChat chatId: String?) -> Ownership {
+        guard let chatId else { return Ownership(inbox: nil, isRemoved: false) }
+        return Ownership(inbox: chatOwners.owner(of: chatId).flatMap { inboxes[$0] }, isRemoved: chatOwners.isForgotten(chatId))
     }
+
+    private func ownership(ofMeeting id: String) -> Ownership {
+        Ownership(inbox: meetingOwners.owner(of: id).flatMap { inboxes[$0] }, isRemoved: meetingOwners.isForgotten(id))
+    }
+
+    func owner(ofEmail id: String) -> Inbox? { ownership(ofEmail: id).inbox }
+
+    func owner(ofChat chatId: String) -> Inbox? { ownership(ofChat: chatId).inbox }
+
+    func owner(ofMeeting id: String) -> Inbox? { ownership(ofMeeting: id).inbox }
 
     func tag(forEmail id: String) -> String? {
         tag(of: owner(ofEmail: id))
@@ -587,10 +600,13 @@ final class Workday {
 
     func removeAccount(_ id: String) async {
         let inbox = inboxes[id] ?? accounts.sessions[id].map(makeInbox)
-        await inbox?.close()
+        inbox?.onChange = nil
+        inboxes[id] = nil
         forgetOwners(of: id)
-        if !DemoMode.isActive, WatchSignIn.shared.accountID(among: accounts.accounts) == id {
-            WatchSignIn.shared.signOut()
+        await inbox?.close()
+        let watchSignIn = WatchSignIn.shared
+        if !DemoMode.isActive, watchSignIn.state != .notSignedIn, watchSignIn.accountID(among: accounts.accounts) == id {
+            watchSignIn.signOut()
         }
         accounts.remove(id)
         if viewedChoice == id { viewed = Self.allAccounts }
@@ -611,41 +627,42 @@ final class Workday {
 
     // MARK: - Routing
 
-    private func lookup(_ found: Inbox?) -> Inbox? {
-        if let found { return found }
-        return accounts.accounts.count == 1 ? openInboxList.first : nil
+    private func lookup(_ found: Ownership) -> Inbox? {
+        if let inbox = found.inbox { return inbox }
+        guard !found.isRemoved, accounts.accounts.count == 1 else { return nil }
+        return openInboxList.first
     }
 
-    private func route(_ found: Inbox?) -> Inbox? {
+    private func route(_ found: Ownership) -> Inbox? {
         if let inbox = lookup(found) { return inbox }
         showTransient(Self.ownerNotFoundText, kind: .error)
         return nil
     }
 
-    private func requireRoute(_ found: Inbox?) throws -> Inbox {
+    private func requireRoute(_ found: Ownership) throws -> Inbox {
         guard let inbox = route(found) else { throw WorkdayError.ownerNotFound }
         return inbox
     }
 
-    private func requireQuietRoute(_ found: Inbox?) throws -> Inbox {
+    private func requireQuietRoute(_ found: Ownership) throws -> Inbox {
         guard let inbox = lookup(found) else { throw WorkdayError.ownerNotFound }
         return inbox
     }
 
-    private func emailOwner(_ id: String) -> Inbox? { route(owner(ofEmail: id)) }
+    private func emailOwner(_ id: String) -> Inbox? { route(ownership(ofEmail: id)) }
 
-    private func chatOwner(_ chatId: String) -> Inbox? { route(owner(ofChat: chatId)) }
+    private func chatOwner(_ chatId: String) -> Inbox? { route(ownership(ofChat: chatId)) }
 
-    func account(ofEmail id: String) -> String? { lookup(owner(ofEmail: id))?.accountID }
+    func account(ofEmail id: String) -> String? { lookup(ownership(ofEmail: id))?.accountID }
 
-    func account(ofChat chatId: String) -> String? { lookup(owner(ofChat: chatId))?.accountID }
+    func account(ofChat chatId: String) -> String? { lookup(ownership(ofChat: chatId))?.accountID }
 
     func userMailDomain(forEmail id: String) -> String {
-        lookup(owner(ofEmail: id))?.userMailDomain ?? ""
+        lookup(ownership(ofEmail: id))?.userMailDomain ?? ""
     }
 
     func currentUserMail(forEmail id: String) -> String {
-        lookup(owner(ofEmail: id))?.currentUserMail ?? ""
+        lookup(ownership(ofEmail: id))?.currentUserMail ?? ""
     }
 
     func currentUserMail(forAccount account: String?) -> String {
@@ -744,19 +761,19 @@ final class Workday {
     }
 
     func mailFolders(for email: Email) async throws -> [MailFolder] {
-        try await requireRoute(owner(ofEmail: email.id)).mailFolders()
+        try await requireRoute(ownership(ofEmail: email.id)).mailFolders()
     }
 
     func fetchEmailContent(emailId: String) async throws -> EmailContent {
-        try await requireRoute(owner(ofEmail: emailId)).fetchEmailContent(emailId: emailId)
+        try await requireRoute(ownership(ofEmail: emailId)).fetchEmailContent(emailId: emailId)
     }
 
     func downloadAttachment(emailId: String, attachmentId: String) async throws -> Data {
-        try await requireRoute(owner(ofEmail: emailId)).downloadAttachment(emailId: emailId, attachmentId: attachmentId)
+        try await requireRoute(ownership(ofEmail: emailId)).downloadAttachment(emailId: emailId, attachmentId: attachmentId)
     }
 
     func emailPlainText(emailId: String) async throws -> String {
-        try await requireRoute(owner(ofEmail: emailId)).emailPlainText(emailId: emailId)
+        try await requireRoute(ownership(ofEmail: emailId)).emailPlainText(emailId: emailId)
     }
 
     func star(_ email: Email) {
@@ -804,30 +821,30 @@ final class Workday {
     }
 
     func fetchChatThread(chatId: String) async throws -> ChatThread {
-        try await requireRoute(owner(ofChat: chatId)).fetchChatThread(chatId: chatId)
+        try await requireRoute(ownership(ofChat: chatId)).fetchChatThread(chatId: chatId)
     }
 
     func chatThreadText(chatId: String) async throws -> String {
-        try await requireRoute(owner(ofChat: chatId)).chatThreadText(chatId: chatId)
+        try await requireRoute(ownership(ofChat: chatId)).chatThreadText(chatId: chatId)
     }
 
     func sendChatMessage(chatId: String, content: String) async throws {
-        try await requireRoute(owner(ofChat: chatId)).sendChatMessage(chatId: chatId, content: content)
+        try await requireRoute(ownership(ofChat: chatId)).sendChatMessage(chatId: chatId, content: content)
     }
 
     func setChatReadFromBrowse(_ isRead: Bool, chat: ChatMessage) async throws {
-        try await requireRoute(chat.chatId.flatMap { owner(ofChat: $0) }).setChatReadFromBrowse(isRead, chat: chat)
+        try await requireRoute(ownership(ofChat: chat.chatId)).setChatReadFromBrowse(isRead, chat: chat)
     }
 
     // MARK: - Meetings
 
     func respondToMeeting(_ response: MeetingResponse, meetingId: String? = nil) async {
         guard let id = meetingId ?? nextMeeting?.id else { return }
-        await route(owner(ofMeeting: id))?.respondToMeeting(response, meetingId: id)
+        await route(ownership(ofMeeting: id))?.respondToMeeting(response, meetingId: id)
     }
 
     func deleteMeeting(meetingId: String) async {
-        await route(owner(ofMeeting: meetingId))?.deleteMeeting(meetingId: meetingId)
+        await route(ownership(ofMeeting: meetingId))?.deleteMeeting(meetingId: meetingId)
     }
 
     func refreshAgenda(days: Int = Workday.agendaDayCount) async throws {
@@ -862,13 +879,13 @@ final class Workday {
     }
 
     func replyAllToEmail(emailId: String, comment: String, attachments: [OutgoingAttachment] = []) async throws {
-        try await requireRoute(owner(ofEmail: emailId))
+        try await requireRoute(ownership(ofEmail: emailId))
             .replyAllToEmail(emailId: emailId, comment: comment, attachments: attachments)
     }
 
     func forwardEmail(emailId: String, comment: String, to: [String],
                       attachments: [OutgoingAttachment] = []) async throws {
-        try await requireRoute(owner(ofEmail: emailId))
+        try await requireRoute(ownership(ofEmail: emailId))
             .forwardEmail(emailId: emailId, comment: comment, to: to, attachments: attachments)
     }
 
@@ -888,7 +905,7 @@ final class Workday {
     }
 
     func startChat(replyingTo emailId: String, withEmails emails: [String], message: String) async throws {
-        try await requireQuietRoute(owner(ofEmail: emailId)).startChat(withEmails: emails, message: message)
+        try await requireQuietRoute(ownership(ofEmail: emailId)).startChat(withEmails: emails, message: message)
     }
 
     func scheduleMeeting(subject: String, notes: String, start: Date, end: Date,
@@ -937,12 +954,12 @@ final class Workday {
     }
 
     func setEmailReadFromBrowse(_ isRead: Bool, emailId: String, wasUnread: Bool) async throws {
-        try await requireRoute(owner(ofEmail: emailId))
+        try await requireRoute(ownership(ofEmail: emailId))
             .setEmailReadFromBrowse(isRead, emailId: emailId, wasUnread: wasUnread)
     }
 
     func setEmailFlaggedFromBrowse(_ flagged: Bool, emailId: String) async throws {
-        try await requireRoute(owner(ofEmail: emailId)).setEmailFlaggedFromBrowse(flagged, emailId: emailId)
+        try await requireRoute(ownership(ofEmail: emailId)).setEmailFlaggedFromBrowse(flagged, emailId: emailId)
     }
 
     // MARK: - Bulk

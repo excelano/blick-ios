@@ -3,10 +3,9 @@
 // Author: David M. Anderson
 // Built with AI assistance (Claude, Anthropic)
 
-import Foundation
-
 public struct OwnerMemory<Key: Hashable & Sendable>: Sendable {
     private var owners: [Key: String] = [:]
+    private var forgotten: Set<Key> = []
 
     public init() {}
 
@@ -15,6 +14,7 @@ public struct OwnerMemory<Key: Hashable & Sendable>: Sendable {
         for (account, keys) in accounts {
             for key in keys where claimed.insert(key).inserted {
                 owners[key] = account
+                forgotten.remove(key)
             }
         }
     }
@@ -23,7 +23,14 @@ public struct OwnerMemory<Key: Hashable & Sendable>: Sendable {
         owners[key]
     }
 
+    public func isForgotten(_ key: Key) -> Bool {
+        forgotten.contains(key)
+    }
+
     public mutating func forget(account: String) {
-        owners = owners.filter { $0.value != account }
+        for (key, owner) in owners where owner == account {
+            owners[key] = nil
+            forgotten.insert(key)
+        }
     }
 }
