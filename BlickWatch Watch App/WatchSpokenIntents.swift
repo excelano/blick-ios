@@ -90,8 +90,7 @@ struct WatchSetPresenceIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let label = await receiver.standaloneStatusLabel()
-        receiver.sendPresence(presence.asPresence)
+        let label = await receiver.setPresence(presence.asPresence)
         return .result(dialog: "\(StatusSpeech.confirmation(StatusSpeech.setPresenceConfirmation(presence.asPresence), onlyFor: label))")
     }
 }
@@ -137,8 +136,7 @@ struct WatchSetOutOfOfficeOnIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let label = await receiver.standaloneStatusLabel()
-        receiver.sendOutOfOffice(true)
+        let label = await receiver.setOutOfOffice(true)
         return .result(dialog: "\(StatusSpeech.confirmation(StatusSpeech.outOfOfficeConfirmation(true), onlyFor: label))")
     }
 }
@@ -152,8 +150,7 @@ struct WatchSetOutOfOfficeOffIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let label = await receiver.standaloneStatusLabel()
-        receiver.sendOutOfOffice(false)
+        let label = await receiver.setOutOfOffice(false)
         return .result(dialog: "\(StatusSpeech.confirmation(StatusSpeech.outOfOfficeConfirmation(false), onlyFor: label))")
     }
 }

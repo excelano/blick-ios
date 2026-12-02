@@ -66,19 +66,31 @@ final class WatchSessionReceiver: NSObject {
     /// Graph; the canonical confirmation is the snapshot push that comes
     /// back after the mutation.
     func sendPresence(_ presence: Presence) {
-        send([
-            WireKey.actionKind: ActionKind.setPresence.rawValue,
-            WireKey.presence: presence.rawValue
-        ])
+        send(Self.presencePayload(presence))
+    }
+
+    @MainActor
+    func setPresence(_ presence: Presence) async -> String? {
+        await sendStatus(Self.presencePayload(presence))
+    }
+
+    private static func presencePayload(_ presence: Presence) -> [String: Any] {
+        [WireKey.actionKind: ActionKind.setPresence.rawValue, WireKey.presence: presence.rawValue]
     }
 
     /// Send an Out-of-Office toggle to the phone. Same delivery
     /// semantics as `sendPresence`.
     func sendOutOfOffice(_ on: Bool) {
-        send([
-            WireKey.actionKind: ActionKind.setOutOfOffice.rawValue,
-            WireKey.outOfOfficeOn: on
-        ])
+        send(Self.outOfOfficePayload(on))
+    }
+
+    @MainActor
+    func setOutOfOffice(_ on: Bool) async -> String? {
+        await sendStatus(Self.outOfOfficePayload(on))
+    }
+
+    private static func outOfOfficePayload(_ on: Bool) -> [String: Any] {
+        [WireKey.actionKind: ActionKind.setOutOfOffice.rawValue, WireKey.outOfOfficeOn: on]
     }
 
     /// Tell the phone the user read an email on the watch (opening it there
@@ -345,30 +357,38 @@ final class WatchSessionReceiver: NSObject {
                 }
             }
         } else {
-            sendWhilePhoneAway(payload, account: account)
+            nonisolated(unsafe) let payload = payload
+            Task { @MainActor in _ = await sendWhilePhoneAway(payload, account: account) }
         }
     }
 
-    private func sendWhilePhoneAway(_ payload: [String: Any], account: String?) {
-        nonisolated(unsafe) let payload = payload
-        Task { @MainActor in
-            guard await canActStandalone(on: account) else {
-                announce(Self.needsPhoneText)
-                WCSession.default.transferUserInfo(payload)
-                return
-            }
-            let own = await watchAccountPresence()
-            let wasOutOfOffice = own?.isOutOfOffice ?? snapshot?.isOutOfOffice ?? false
-            let done = await standalone { try await WatchStandalone.perform(payload, wasOutOfOffice: wasOutOfOffice) } != nil
-            if done {
-                if let own, Self.statusKinds.contains(payload[WireKey.actionKind] as? String ?? "") {
-                    announce("Set for \(own.label) only")
-                }
-                _ = await refreshStandalone()
-            } else {
-                WCSession.default.transferUserInfo(payload)
-            }
+    @MainActor
+    private func sendStatus(_ payload: [String: Any]) async -> String? {
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated,
+              !WCSession.default.isReachable else {
+            send(payload)
+            return nil
         }
+        return await sendWhilePhoneAway(payload, account: nil)
+    }
+
+    @MainActor
+    private func sendWhilePhoneAway(_ payload: [String: Any], account: String?) async -> String? {
+        guard await canActStandalone(on: account) else {
+            announce(Self.needsPhoneText)
+            WCSession.default.transferUserInfo(payload)
+            return nil
+        }
+        let own = await watchAccountPresence()
+        let wasOutOfOffice = own?.isOutOfOffice ?? snapshot?.isOutOfOffice ?? false
+        guard await standalone({ try await WatchStandalone.perform(payload, wasOutOfOffice: wasOutOfOffice) }) != nil else {
+            WCSession.default.transferUserInfo(payload)
+            return nil
+        }
+        Task { @MainActor in _ = await refreshStandalone() }
+        guard let own, Self.statusKinds.contains(payload[WireKey.actionKind] as? String ?? "") else { return nil }
+        announce("Set for \(own.label) only")
+        return own.label
     }
 
     private static let needsPhoneText = "Needs your iPhone"
@@ -379,13 +399,6 @@ final class WatchSessionReceiver: NSObject {
         WatchStandaloneScope.canAct(itemAccount: account,
                                     watchAccount: await WatchTokenProvider.shared.accountID,
                                     severalAccounts: snapshot?.accountPresences != nil)
-    }
-
-    @MainActor
-    func standaloneStatusLabel() async -> String? {
-        guard WCSession.isSupported(), WCSession.default.activationState == .activated, !WCSession.default.isReachable,
-              await WatchStandalone.isAvailable, await canActStandalone(on: nil) else { return nil }
-        return await watchAccountPresence()?.label
     }
 
     @MainActor
