@@ -75,15 +75,42 @@ struct BlickProvider: TimelineProvider {
         if let cached, Date().timeIntervalSince(cached.updatedAt) < Self.cachedSnapshotMaxAge {
             return cached
         }
-        let core = GraphCore(tokenProvider: WidgetTokenProvider())
+        let accounts = AccountsStore().load()
         do {
-            let fresh = try await core.fetchSnapshot()
+            let fresh = accounts.isEmpty
+                ? try await GraphCore(tokenProvider: WidgetTokenProvider()).fetchSnapshot()
+                : try await mergedSnapshot(of: accounts)
             fresh.saveToAppGroup()
             return fresh
         } catch {
             log.error("widget self-fetch failed: \(error.localizedDescription, privacy: .public)")
             return cached
         }
+    }
+
+    /// Every account's snapshot merged, or a throw when any account that can
+    /// sign in failed, so a partial result never replaces the app's merged copy.
+    private func mergedSnapshot(of accounts: [Account]) async throws -> BlickSnapshot {
+        let parts = try await withThrowingTaskGroup(of: (account: String, label: String, snapshot: BlickSnapshot)?.self) { group in
+            for account in accounts {
+                let label = AccountLabel.shortName(for: account, among: accounts)
+                group.addTask {
+                    do {
+                        let snapshot = try await GraphCore(tokenProvider: WidgetTokenProvider(account: account)).fetchSnapshot()
+                        return (account.id, label, snapshot)
+                    } catch WidgetTokenError.needsSignIn {
+                        return nil
+                    }
+                }
+            }
+            var parts: [String: (account: String, label: String, snapshot: BlickSnapshot)] = [:]
+            for try await part in group {
+                if let part { parts[part.account] = part }
+            }
+            return accounts.compactMap { parts[$0.id] }
+        }
+        guard !parts.isEmpty else { throw WidgetTokenError.needsSignIn }
+        return BlickSnapshot.merged(parts, now: Date())
     }
 
     private var previewSnapshot: BlickSnapshot {
