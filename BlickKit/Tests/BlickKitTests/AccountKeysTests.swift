@@ -70,6 +70,24 @@ struct AccountKeysTests {
         #expect(again.newEmailIds == ["e3"])
     }
 
+    @Test func accountScopedKeysMatchWhatTheStoresWrite() {
+        defer { tearDown() }
+        StarredSenderStore(suite: suite, account: "a").star(StarredSender(displayName: "Ada", address: "ada@example.com"))
+        PreferredPresenceStore(suite: suite, account: "a").pin(.busy)
+        let automatic = AutomaticPresenceStore(suite: suite, account: "a")
+        automatic.setFocusPresence(.doNotDisturb)
+        automatic.setAutomaticExpiry(Date(timeIntervalSince1970: 1_800_000_000))
+        _ = NewMessageTracker(suite: suite, account: "a").record(emailIds: ["e1"], chatKeys: [])
+
+        let prefix = "account.a."
+        let written = Set(
+            UserDefaults(suiteName: suite)!.dictionaryRepresentation().keys
+                .filter { $0.hasPrefix(prefix) }
+                .map { String($0.dropFirst(prefix.count)) }
+        )
+        #expect(written == Set(AccountKeys.accountScopedKeys))
+    }
+
     @Test func nilAccountReadsLegacyKey() throws {
         defer { tearDown() }
         let defaults = try #require(UserDefaults(suiteName: suite))
