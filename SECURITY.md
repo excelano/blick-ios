@@ -12,9 +12,9 @@ The latest release receives security fixes. Older versions are not supported. A 
 
 ## What Blick can access
 
-Blick connects only to Microsoft Graph and Microsoft identity endpoints, with the delegated permissions in `BlickKit/Sources/BlickKit/GraphScopes.swift` and each signed-in account's own token. It writes to a Microsoft 365 account only in response to an action the user takes, and an action on an item goes through the account the item came from; an item whose account cannot be found is not acted on. The widget, Control Center controls and App Intents make the same calls from the same device with the same tokens.
+Blick connects only to Microsoft Graph and Microsoft identity endpoints, with the delegated permissions in `BlickKit/Sources/BlickKit/GraphScopes.swift` and each signed-in account's own token. It writes to a Microsoft 365 account only in response to an action the user takes, and an action on an item goes through the account the item came from; an item whose account cannot be found is not acted on. The widget, Control Center controls and App Intents make the same calls from the same device with the same tokens, and a presence or Out of Office change from them goes to every signed-in account with that account's own token.
 
-The Apple Watch app receives non-credential status data from the iPhone over WatchConnectivity and relays actions back to it. If Sign in on Apple Watch is turned on, the watch obtains its own token from Microsoft through a single-use code the iPhone relays; no token moves between devices.
+The Apple Watch app receives non-credential status data from the iPhone over WatchConnectivity and relays actions back to it. If Sign in on Apple Watch is turned on, the watch obtains its own token from Microsoft through a single-use code the iPhone relays; no token moves between devices. The watch signs into one account, and while the iPhone is away it acts only on items from that account; actions on other accounts' items wait for the iPhone.
 
 With permission, and only while Bogenzeit is turned on, Blick reads approximate location while the app is open.
 
