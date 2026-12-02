@@ -119,6 +119,12 @@ public enum StatusSpeech {
         on ? "Out of Office is now on." : "Out of Office is now off."
     }
 
+    public static func confirmation(_ text: String, onlyFor label: String?) -> String {
+        guard let label else { return text }
+        let sentence = text.hasSuffix(".") ? String(text.dropLast()) : text
+        return "\(sentence) for \(label) only."
+    }
+
     /// Level 2 of the work-day breakdown: who the unread messages are from.
     /// Groups by distinct sender in arrival order, e.g. "Your 5 chats are from
     /// Bob, Stan, and Sarah. Your 3 emails are from Microsoft and John." A true

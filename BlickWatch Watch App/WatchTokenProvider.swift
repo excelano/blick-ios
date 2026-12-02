@@ -22,11 +22,15 @@ private nonisolated struct WatchCredential: Codable {
 
 enum WatchAuthError: LocalizedError {
     case notSignedIn
+    case wrongAccount(address: String?)
     case rejected(code: String, description: String)
 
     var errorDescription: String? {
         switch self {
         case .notSignedIn: "The watch is not signed in."
+        case .wrongAccount(let address):
+            if let address { "That sign-in was for a different account. Sign the watch in again as \(address)." }
+            else { "That sign-in was for a different account. Sign the watch in again with the account you chose." }
         case .rejected(let code, let description): String("\(code): \(description)".prefix(300))
         }
     }
@@ -40,12 +44,16 @@ struct WatchSignInAttempt {
 
     let registration: WatchRegistration
     let accountID: String?
+    let address: String?
+    let homeAccountID: String?
     fileprivate let verifier = WatchSignInAttempt.randomToken()
     let state = WatchSignInAttempt.randomToken()
 
-    init(registration: WatchRegistration, accountID: String?) {
+    init(registration: WatchRegistration, accountID: String?, address: String?, homeAccountID: String?) {
         self.registration = registration
         self.accountID = accountID
+        self.address = address
+        self.homeAccountID = homeAccountID
     }
 
     var authorizeURL: URL {
@@ -61,6 +69,9 @@ struct WatchSignInAttempt {
             URLQueryItem(name: "code_challenge_method", value: "S256"),
             URLQueryItem(name: "prompt", value: "select_account"),
         ]
+        if let address, !address.isEmpty {
+            components.queryItems?.append(URLQueryItem(name: "login_hint", value: address))
+        }
         return components.url!
     }
 
@@ -112,6 +123,10 @@ actor WatchTokenProvider: GraphTokenProvider {
             "redirect_uri": WatchSignInAttempt.redirectURI,
             "code_verifier": attempt.verifier,
         ])
+        if let expected = attempt.homeAccountID,
+           !WatchIdentity.matches(expected, clientInfo: tokens.clientInfo, idToken: tokens.idToken) {
+            throw WatchAuthError.wrongAccount(address: attempt.address)
+        }
         guard let refreshToken = tokens.refreshToken else {
             throw WatchAuthError.rejected(code: "no_refresh_token", description: "The sign-in returned no refresh token.")
         }
@@ -158,12 +173,15 @@ actor WatchTokenProvider: GraphTokenProvider {
         let refreshToken: String?
         let expires: Date
         let identity: ChatIdentity?
+        let idToken: String?
+        let clientInfo: String?
     }
 
     private static func requestTokens(_ registration: WatchRegistration, _ fields: [String: String]) async throws -> Tokens {
         var body = fields
         body["client_id"] = registration.clientID
         body["scope"] = scopes
+        body["client_info"] = "1"
         var request = URLRequest(url: URL(string: "\(registration.authority)/oauth2/v2.0/token")!)
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
@@ -183,7 +201,9 @@ actor WatchTokenProvider: GraphTokenProvider {
             accessToken: accessToken,
             refreshToken: json["refresh_token"] as? String,
             expires: Date().addingTimeInterval(TimeInterval(json["expires_in"] as? Int ?? 0)),
-            identity: (json["id_token"] as? String).flatMap(identity(fromIDToken:))
+            identity: (json["id_token"] as? String).flatMap(identity(fromIDToken:)),
+            idToken: json["id_token"] as? String,
+            clientInfo: json["client_info"] as? String
         )
     }
 

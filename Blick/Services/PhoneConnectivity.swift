@@ -309,7 +309,7 @@ extension PhoneConnectivity: WCSessionDelegate {
         nonisolated(unsafe) let userInfo = userInfo
         Task { @MainActor in
             if let report = userInfo[WatchSignInWire.reportKey] as? String {
-                WatchSignIn.shared.handleReport(report)
+                WatchSignIn.shared.handleReport(report, accountID: userInfo[WatchSignInWire.Field.accountID] as? String)
             } else if let pin = userInfo[WatchPresencePinWire.reportKey] as? String {
                 PreferredPresenceStore(account: WatchSignIn.shared.accountID(among: AccountsStore().load()))
                     .record(watchReport: pin)

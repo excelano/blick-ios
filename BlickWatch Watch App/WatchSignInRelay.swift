@@ -24,7 +24,12 @@ final class WatchSignInRelay {
                 clientID: message[Field.clientID] as? String ?? PublishedConfig.clientID,
                 authority: message[Field.authority] as? String ?? PublishedConfig.authority
             )
-            let attempt = WatchSignInAttempt(registration: registration, accountID: message[Field.accountID] as? String)
+            let attempt = WatchSignInAttempt(
+                registration: registration,
+                accountID: message[Field.accountID] as? String,
+                address: message[Field.address] as? String,
+                homeAccountID: message[Field.homeAccountID] as? String
+            )
             pending = attempt
             return [Field.url: attempt.authorizeURL.absoluteString]
         case WatchSignInWire.Step.code:
@@ -36,7 +41,7 @@ final class WatchSignInRelay {
             pending = nil
             do {
                 try await WatchTokenProvider.shared.completeSignIn(attempt, code: code)
-                Self.sendReport(WatchSignInWire.Report.signedIn)
+                Self.sendReport(WatchSignInWire.Report.signedIn, accountID: attempt.accountID)
             } catch {
                 Self.sendReport("\(WatchSignInWire.Report.failedPrefix)\(error.localizedDescription)")
             }
@@ -50,8 +55,10 @@ final class WatchSignInRelay {
         }
     }
 
-    nonisolated static func sendReport(_ result: String) {
+    nonisolated static func sendReport(_ result: String, accountID: String? = nil) {
         guard WCSession.isSupported() else { return }
-        WCSession.default.transferUserInfo([WatchSignInWire.reportKey: result])
+        var report = [WatchSignInWire.reportKey: result]
+        report[WatchSignInWire.Field.accountID] = accountID
+        WCSession.default.transferUserInfo(report)
     }
 }

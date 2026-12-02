@@ -25,7 +25,6 @@ final class WatchSignIn {
     }
 
     private(set) var state: State
-    private var pendingAccountID: String?
 
     private static let callbackScheme = "msauth.\(Bundle.main.bundleIdentifier ?? "com.excelano.checkin").watchkitapp"
     private static let signedInKey = "watchSignedIn"
@@ -48,6 +47,8 @@ final class WatchSignIn {
                 Field.clientID: account.clientID,
                 Field.authority: account.authority,
                 Field.accountID: account.id,
+                Field.address: account.address,
+                Field.homeAccountID: account.homeAccountID,
             ])
             guard let urlString = began[Field.url] as? String, let url = URL(string: urlString) else {
                 throw WatchSignInError.message("The watch did not answer. Open Blick on the watch and try again.")
@@ -66,7 +67,6 @@ final class WatchSignIn {
                 Field.code: code,
                 Field.state: state,
             ])
-            pendingAccountID = account.id
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
             state = persistedState
         } catch {
@@ -84,17 +84,13 @@ final class WatchSignIn {
         UserDefaults.standard.string(forKey: AppStorageKey.watchAccount) ?? accounts.first?.id
     }
 
-    func handleReport(_ result: String) {
+    func handleReport(_ result: String, accountID: String?) {
         if result == WatchSignInWire.Report.signedIn {
-            if let pendingAccountID {
-                UserDefaults.standard.set(pendingAccountID, forKey: AppStorageKey.watchAccount)
-            }
-            pendingAccountID = nil
             setSignedIn(true)
+            UserDefaults.standard.set(accountID, forKey: AppStorageKey.watchAccount)
         } else if result == WatchSignInWire.Report.signedOut {
             setSignedIn(false)
         } else if result.hasPrefix(WatchSignInWire.Report.failedPrefix) {
-            pendingAccountID = nil
             state = .failed(String(result.dropFirst(WatchSignInWire.Report.failedPrefix.count)))
         }
     }

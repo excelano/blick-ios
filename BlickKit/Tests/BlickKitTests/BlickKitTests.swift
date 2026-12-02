@@ -232,3 +232,17 @@ struct MixedPresenceSpeechTests {
             == StatusSpeech.currentPresence(.busy, isOutOfOffice: true))
     }
 }
+
+struct StandaloneStatusSpeechTests {
+    @Test func confirmationNamesTheOnlyAccountSet() {
+        #expect(StatusSpeech.confirmation(StatusSpeech.setPresenceConfirmation(.busy), onlyFor: "contoso")
+            == "Your Blick presence is now Busy for contoso only.")
+        #expect(StatusSpeech.confirmation(StatusSpeech.outOfOfficeConfirmation(true), onlyFor: "contoso")
+            == "Out of Office is now on for contoso only.")
+    }
+
+    @Test func confirmationWithoutALabelIsUnchanged() {
+        #expect(StatusSpeech.confirmation(StatusSpeech.setPresenceConfirmation(.busy), onlyFor: nil)
+            == StatusSpeech.setPresenceConfirmation(.busy))
+    }
+}

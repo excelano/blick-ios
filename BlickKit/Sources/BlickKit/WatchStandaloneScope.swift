@@ -4,8 +4,9 @@
 import Foundation
 
 public enum WatchStandaloneScope {
-    public static func canAct(itemAccount: String?, watchAccount: String?) -> Bool {
-        guard let itemAccount, let watchAccount else { return true }
+    public static func canAct(itemAccount: String?, watchAccount: String?, severalAccounts: Bool) -> Bool {
+        guard let watchAccount else { return !severalAccounts }
+        guard let itemAccount else { return true }
         return itemAccount == watchAccount
     }
 }

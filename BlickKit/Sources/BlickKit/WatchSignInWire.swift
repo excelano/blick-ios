@@ -23,6 +23,8 @@ public enum WatchSignInWire {
         public static let clientID = "clientID"
         public static let authority = "authority"
         public static let accountID = "accountID"
+        public static let address = "address"
+        public static let homeAccountID = "homeAccountID"
         public static let url = "url"
         public static let code = "code"
         public static let state = "state"

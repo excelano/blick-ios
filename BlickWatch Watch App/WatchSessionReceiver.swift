@@ -377,8 +377,18 @@ final class WatchSessionReceiver: NSObject {
     private static let needsPhoneText = "Needs your iPhone"
     private static let statusKinds: Set = [ActionKind.setPresence.rawValue, ActionKind.setOutOfOffice.rawValue]
 
+    @MainActor
     private func canActStandalone(on account: String?) async -> Bool {
-        WatchStandaloneScope.canAct(itemAccount: account, watchAccount: await WatchTokenProvider.shared.accountID)
+        WatchStandaloneScope.canAct(itemAccount: account,
+                                    watchAccount: await WatchTokenProvider.shared.accountID,
+                                    severalAccounts: snapshot?.accountPresences != nil)
+    }
+
+    @MainActor
+    func standaloneStatusLabel() async -> String? {
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated, !WCSession.default.isReachable,
+              await WatchStandalone.isAvailable, await canActStandalone(on: nil) else { return nil }
+        return await watchAccountPresence()?.label
     }
 
     @MainActor
