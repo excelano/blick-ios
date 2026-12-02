@@ -7,11 +7,6 @@ import Foundation
 import UserNotifications
 import os
 
-/// Local notifications fired 1 minute before each of today's meetings.
-/// Identifiers are prefixed with `blick.meeting.` so we only remove
-/// our own pending requests and leave any unrelated ones (badge auth,
-/// etc.) alone. Re-scheduled wholesale on every refresh — Graph's
-/// meeting list is the source of truth.
 @MainActor
 final class MeetingNotifications {
     let accountPrefix: String

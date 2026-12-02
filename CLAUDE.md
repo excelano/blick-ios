@@ -21,7 +21,8 @@ Every *persisted* identifier still says `checkin`. These are stored outside the 
 - `com.excelano.checkin.refresh`, the `BGTaskScheduler` identifier, which must match `BGTaskSchedulerPermittedIdentifiers` in Info.plist.
 - The WidgetKit `kind` strings: `"CheckInWidget"` in `BlickWidget/BlickWidget.swift` and `"CheckInWatchCorner"`, `"CheckInWatchRectangular"`, `"CheckInWatchCircular"`, `"CheckInWatchInline"` in `BlickWatchWidget/BlickWatchWidget.swift`. Rename one and the widget or complication vanishes from every home screen and watch face that already has it.
 - The eight `ControlKind` values (`com.excelano.checkin.control.*`), for the same reason — a renamed control disappears from Control Center.
-- The accounts keys: `accounts` (the list) and `account.<id>.<key>` (each account's stores) in the App Group, and `viewedAccount` and `lastSenderAccount` in `UserDefaults.standard`. An account's `<id>` is generated once when it is added and never changes.
+- The accounts keys: `accounts` (the list) and `account.<id>.<key>` (each account's stores) in the App Group, and `viewedAccount`, `lastSenderAccount` and `watchAccount` (the account the watch signed in with) in `UserDefaults.standard`. An account's `<id>` is generated once when it is added and never changes.
+- The watch credential's keychain service `com.excelano.checkin.watch.graph` and its JSON field names (`refreshToken`, `registration`, `identity`, `accountID`): a renamed field no longer decodes from a credential an earlier build wrote.
 - The per-account notification identifier forms `blick.meeting.<accountId>.`, `blick.reminder.<accountId>.` and `blick.message.<accountId>.`, which removing an account and clearing by prefix depend on.
 
 The trap worth remembering: `CheckInWidget` was both a Swift type name and the widget's `kind` string, spelled identically. A blanket find-and-replace renames both.

@@ -499,6 +499,10 @@ final class Workday {
     private func inboxChanged() {
         changeCount += 1
         recordOwners()
+        for entry in openInboxes {
+            accounts.updateProfile(entry.account.id, address: entry.inbox.currentUserMail,
+                                   displayName: entry.inbox.currentUserDisplayName)
+        }
         guard !publishScheduled else { return }
         publishScheduled = true
         Task { [weak self] in

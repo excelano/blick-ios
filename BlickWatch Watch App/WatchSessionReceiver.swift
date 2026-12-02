@@ -349,9 +349,6 @@ final class WatchSessionReceiver: NSObject {
         }
     }
 
-    /// With the phone out of reach, run the action against Graph directly when
-    /// the watch is signed in, then refresh; otherwise, or if that fails, queue
-    /// it for the phone as before.
     private func sendWhilePhoneAway(_ payload: [String: Any], account: String?) {
         nonisolated(unsafe) let payload = payload
         Task { @MainActor in

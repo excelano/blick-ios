@@ -537,6 +537,8 @@ final class Inbox {
     /// filter the signed-in user out of the "also to" recipient list.
     var currentUserMail: String { graphClient.currentUserMail }
 
+    var currentUserDisplayName: String { graphClient.currentUserDisplayName }
+
     /// The signed-in user's email domain, or nil before `/me` has loaded.
     /// Drives the chat composer's in-organization recipient check — a Teams
     /// chat can only reach a tenant user, so a recipient on another domain is

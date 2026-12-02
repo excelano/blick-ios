@@ -5,11 +5,6 @@
 
 import Foundation
 
-/// Microsoft Graph delegated scopes Blick requests at sign-in and on
-/// silent token refresh. Shared so the app's `AuthService` and the widget
-/// extension's `WidgetTokenProvider` ask for the same permissions instead
-/// of drifting and silently breaking a downstream call.
-///
 /// MSAL for iOS automatically requests openid, profile, and offline_access,
 /// so those don't appear here.
 public enum GraphScopes {

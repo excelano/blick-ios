@@ -6,13 +6,6 @@
 import Foundation
 import os
 
-/// Supplies a Microsoft Graph access token to `GraphCore`. The concrete
-/// conformer differs by process: the app wraps its `AuthService`, the widget
-/// extension does its own silent MSAL acquire from the shared keychain cache,
-/// and a future watch tier would do its own. Keeping token acquisition behind
-/// a protocol is what lets `GraphCore` live in a framework without importing
-/// MSAL, so each token source stays on the device that owns it and no token
-/// ever crosses a process or device boundary it shouldn't.
 public protocol GraphTokenProvider {
     func graphAccessToken() async throws -> String
 }

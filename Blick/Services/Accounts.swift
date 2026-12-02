@@ -143,6 +143,23 @@ final class Accounts {
         store.save(accounts)
     }
 
+    func updateProfile(_ id: String, address: String, displayName: String) {
+        #if DEBUG
+        if isDemo { return }
+        #endif
+        guard !address.isEmpty, let index = accounts.firstIndex(where: { $0.id == id }) else { return }
+        let current = accounts[index]
+        let name = displayName.isEmpty ? current.displayName : displayName
+        guard current.address != address || current.displayName != name else { return }
+        var updated = accounts
+        updated[index] = Account(
+            id: current.id, clientID: current.clientID, authority: current.authority,
+            homeAccountID: current.homeAccountID, address: address, displayName: name
+        )
+        guard store.save(updated) else { return }
+        accounts = updated
+    }
+
     func label(for id: String) -> String {
         guard let account = accounts.first(where: { $0.id == id }) else { return "" }
         return AccountLabel.shortName(for: account, among: accounts)

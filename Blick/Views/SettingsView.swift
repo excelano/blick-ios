@@ -63,11 +63,11 @@ struct SettingsView: View {
                         .accessibilityLabel("Close settings")
                 }
             }
-            .confirmationDialog(removeTarget.map { "Remove \($0.address) from Blick?" } ?? "",
+            .confirmationDialog(removeTarget.map { isOnlyAccount ? "Sign out of \($0.address)?" : "Remove \($0.address) from Blick?" } ?? "",
                                 isPresented: isConfirmingRemoval,
                                 titleVisibility: .visible,
                                 presenting: removeTarget) { account in
-                Button("Remove", role: .destructive) { remove(account) }
+                Button(isOnlyAccount ? "Sign Out" : "Remove", role: .destructive) { remove(account) }
                 Button("Cancel", role: .cancel) { }
             } message: { _ in
                 Text("Blick signs out of it on this device and cancels its reminders.")
@@ -81,6 +81,8 @@ struct SettingsView: View {
 
     private var isSignedIn: Bool { !workday.accounts.accounts.isEmpty }
 
+    private var isOnlyAccount: Bool { workday.accounts.accounts.count == 1 }
+
     private var isConfirmingRemoval: Binding<Bool> {
         Binding { removeTarget != nil } set: { if !$0 { removeTarget = nil } }
     }
@@ -88,7 +90,8 @@ struct SettingsView: View {
     private var accountsSection: some View {
         Section {
             ForEach(workday.accounts.accounts) { account in
-                AccountRow(workday: workday, account: account)
+                AccountRow(workday: workday, account: account,
+                           onSignOut: isOnlyAccount ? { removeTarget = account } : nil)
                     .listRowBackground(Brand.bgDarker)
                     .swipeActions(edge: .trailing) {
                         Button("Remove") { removeTarget = account }
@@ -112,7 +115,9 @@ struct SettingsView: View {
         } header: {
             Text("Accounts")
         } footer: {
-            Text("Swipe an account to remove it. To change an account's registration, remove it and add it again.")
+            Text(isOnlyAccount
+                 ? "To change the account's registration, sign out and add it again."
+                 : "Swipe an account to remove it. To change an account's registration, remove it and add it again.")
         }
     }
 
@@ -311,7 +316,7 @@ struct SettingsView: View {
     }
 
     private func remove(_ account: Account) {
-        let isLast = workday.accounts.accounts.count == 1
+        let isLast = isOnlyAccount
         if isLast { dismiss() }
         Task { @MainActor in
             if isLast { try? await Task.sleep(for: .milliseconds(50)) }
@@ -323,6 +328,7 @@ struct SettingsView: View {
 private struct AccountRow: View {
     var workday: Workday
     let account: Account
+    let onSignOut: (() -> Void)?
 
     @State private var signInError: String?
 
@@ -339,6 +345,10 @@ private struct AccountRow: View {
                     AccountSignInButton(workday: workday, account: account, error: $signInError)
                         .buttonStyle(.borderless)
                         .foregroundStyle(Brand.accent)
+                }
+                if let onSignOut {
+                    Button("Sign Out", role: .destructive, action: onSignOut)
+                        .buttonStyle(.borderless)
                 }
             }
             if account.isCustomRegistration {

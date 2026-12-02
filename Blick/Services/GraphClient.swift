@@ -26,6 +26,7 @@ final class GraphClient {
     private let core: GraphCore
     private var userID = ""
     private var userMail = ""
+    private var userDisplayName = ""
 
     init(session: AccountSession, enableTeams: Bool) {
         self.core = GraphCore(
@@ -38,9 +39,10 @@ final class GraphClient {
     /// Some accounts (personal/MSA, occasionally) don't populate `mail`,
     /// so we fall back to `userPrincipalName`.
     func fetchUserID() async throws {
-        let data: UserResponse = try await core.get("/me", query: ["$select": "id,mail,userPrincipalName"])
+        let data: UserResponse = try await core.get("/me", query: ["$select": "id,displayName,mail,userPrincipalName"])
         userID = data.id
         userMail = data.mail ?? data.userPrincipalName ?? ""
+        userDisplayName = data.displayName ?? ""
     }
 
     /// Drop the cached user identity. Called when the signed-in account
@@ -49,6 +51,7 @@ final class GraphClient {
     func clearUser() {
         userID = ""
         userMail = ""
+        userDisplayName = ""
     }
 
     /// Domain portion of the signed-in user's mail address (lowercased).
@@ -67,6 +70,8 @@ final class GraphClient {
     /// runs. Used to filter the user out of recipient lists in the UI
     /// so they don't see themselves in the "also to" line.
     var currentUserMail: String { userMail }
+
+    var currentUserDisplayName: String { userDisplayName }
 
     /// Fetch today's remaining meetings using calendarView (not /events,
     /// so recurring meetings are properly expanded). Returns the next
