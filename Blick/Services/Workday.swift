@@ -36,7 +36,7 @@ final class Workday {
     private var ownTransientMessage: Inbox.TransientMessage?
 
     @ObservationIgnored private var publishScheduled = false
-    @ObservationIgnored private var briefTask: Task<Void, Never>?
+    @ObservationIgnored private var changeCount = 0
     @ObservationIgnored private var transientExpiryTask: Task<Void, Never>?
     @ObservationIgnored private var didRequestBadgeAuthorization = false
     @ObservationIgnored private let dailyBriefNotification = DailyBriefNotification()
@@ -357,14 +357,17 @@ final class Workday {
                 group.addTask { await inbox.refresh(fetchAllEmails: fetchAllEmails) }
             }
         }
+        await rescheduleDailyBrief()
     }
 
     func refreshIfStale(threshold: TimeInterval = 30) async {
+        let before = changeCount
         await withTaskGroup(of: Void.self) { group in
             for inbox in openInboxList {
                 group.addTask { await inbox.refreshIfStale(threshold: threshold) }
             }
         }
+        if changeCount != before { await rescheduleDailyBrief() }
     }
 
     func refreshForIntent(fetchAllEmails: Bool = false) async throws {
@@ -388,6 +391,7 @@ final class Workday {
             return errors
         }
         if errors.count == open.count, let first = errors.first { throw first }
+        await rescheduleDailyBrief()
     }
 
     private func observeAccounts() {
@@ -446,6 +450,7 @@ final class Workday {
     }
 
     private func inboxChanged() {
+        changeCount += 1
         recordOwners()
         guard !publishScheduled else { return }
         publishScheduled = true
@@ -462,7 +467,12 @@ final class Workday {
                 (account: entry.account.id, label: accounts.label(for: entry.account.id), snapshot: $0)
             }
         }
-        if !parts.isEmpty {
+        if parts.isEmpty {
+            if inboxes.isEmpty {
+                UserDefaults(suiteName: BlickSnapshot.appGroupIdentifier)?.removeObject(forKey: BlickSnapshot.userDefaultsKey)
+                BlickSnapshot.reloadStatusSurfaces()
+            }
+        } else {
             let snapshot = BlickSnapshot.merged(parts, now: .now)
             if snapshot.saveToAppGroup() {
                 BlickSnapshot.reloadStatusSurfaces()
@@ -472,8 +482,6 @@ final class Workday {
             }
         }
         Task { await updateAppBadge() }
-        briefTask?.cancel()
-        briefTask = Task { await rescheduleDailyBrief() }
     }
 
     func publishSolarClock(_ clock: SolarClock?) {
@@ -522,7 +530,6 @@ final class Workday {
             let label = labeled ? accounts.label(for: entry.account.id) : nil
             meetings += found.filter { $0.start >= fire }.map { .init(subject: $0.subject, start: $0.start, label: label) }
         }
-        guard !Task.isCancelled else { return }
         let brief = DailyBrief.compose(
             meetings: meetings,
             unreadEmails: summaries.reduce(0) { $0 + $1.totalUnreadEmails },
