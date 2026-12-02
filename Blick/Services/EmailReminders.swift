@@ -60,13 +60,14 @@ final class EmailReminders {
     }
 
     static func adoptLegacy(accountID: String) async {
+        let logger = Logger(subsystem: "com.excelano.checkin", category: "notifications")
         let center = UNUserNotificationCenter.current()
         let legacyPrefix = "blick.reminder."
         let scopedPrefix = legacyPrefix + accountID + "."
         for request in await center.pendingNotificationRequests() {
             guard request.identifier.hasPrefix(legacyPrefix),
                   request.content.userInfo["account"] == nil else { continue }
-            let content = request.content.mutableCopy() as! UNMutableNotificationContent
+            guard let content = request.content.mutableCopy() as? UNMutableNotificationContent else { continue }
             content.userInfo["account"] = accountID
             let adopted = UNNotificationRequest(
                 identifier: scopedPrefix + request.identifier.dropFirst(legacyPrefix.count),
@@ -77,7 +78,7 @@ final class EmailReminders {
                 try await center.add(adopted)
                 center.removePendingNotificationRequests(withIdentifiers: [request.identifier])
             } catch {
-                continue
+                logger.error("adopting a reminder failed: \(error.localizedDescription, privacy: .public)")
             }
         }
     }

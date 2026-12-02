@@ -22,17 +22,17 @@ final class Accounts {
         let loaded = Accounts()
         let legacyClientID = Constants.effectiveClientID
         let legacyAuthority = Constants.effectiveAuthority
-        let upgraded = SingleAccountUpgrade.run(existing: {
+        SingleAccountUpgrade.run(existing: {
             loaded.cachedAccount(clientID: legacyClientID, authority: legacyAuthority)
         })
         loaded.accounts = loaded.store.load()
         for account in loaded.accounts {
             loaded.openSession(for: account)
         }
-        if let upgraded {
+        if let first = loaded.accounts.first {
             let knownAccountIDs = Set(loaded.accounts.map(\.id))
             Task { @MainActor in
-                await EmailReminders.adoptLegacy(accountID: upgraded.id)
+                await EmailReminders.adoptLegacy(accountID: first.id)
                 await MeetingNotifications.clearLegacy(knownAccountIDs: knownAccountIDs)
                 await MessageNotifications.clearLegacy(knownAccountIDs: knownAccountIDs)
             }
