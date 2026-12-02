@@ -46,10 +46,11 @@ final class WidgetTokenProvider: GraphTokenProvider {
         )
         msalConfig.cacheConfig.keychainSharingGroup = "com.microsoft.adalcache"
         let app = try MSALPublicClientApplication(configuration: msalConfig)
+        let msalAccounts = try app.allAccounts()
         let msalAccount = if let account {
-            try? app.account(forIdentifier: account.homeAccountID)
+            msalAccounts.first { $0.homeAccountId?.identifier == account.homeAccountID }
         } else {
-            try? app.allAccounts().first
+            msalAccounts.first
         }
         guard let msalAccount else {
             throw WidgetTokenError.needsSignIn

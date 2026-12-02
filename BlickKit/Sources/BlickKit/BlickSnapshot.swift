@@ -490,6 +490,20 @@ public struct BlickSnapshot: Codable {
         reloadStatusSurfaces()
     }
 
+    public func settingStatuses(_ outcomes: [String: StatusFanOut.Outcome]) -> BlickSnapshot {
+        outcomes.keys.sorted().reduce(self) { snapshot, account in
+            guard let readBack = outcomes[account]?.readBack else { return snapshot }
+            return snapshot.settingStatus(account: account, presence: readBack.presence, isOutOfOffice: readBack.isOutOfOffice)
+        }
+    }
+
+    public static func patchAndReload(_ outcomes: [String: StatusFanOut.Outcome], suite: String = appGroupIdentifier) {
+        loadFromAppGroup(suite: suite)?
+            .settingStatuses(outcomes)
+            .saveToAppGroup(suite: suite)
+        reloadStatusSurfaces()
+    }
+
     /// Default auto-reply text used only when Graph reports an empty
     /// message at OOO toggle-on time. Anything the user previously set
     /// (via Outlook web, for instance) is preserved.

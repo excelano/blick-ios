@@ -83,16 +83,12 @@ struct WidgetStatusActions: Sendable {
             // picker. Do it first so the presence read-back isn't tinted by
             // the Out-of-Office overlay.
             if wasOutOfOffice {
-                do {
-                    try await core.disableAutomaticReplies()
-                } catch {
-                    log.error("OOO disable failed: \(error.localizedDescription, privacy: .public)")
-                }
+                try await core.disableAutomaticReplies()
             }
             let result = try await core.applyPreferredPresence(presence, sessionId: sessionId, store: store)
             guard result.honored else {
                 log.error("applyPresence not honored")
-                return .failed
+                return .unhonored(result.effective, isOutOfOffice: false)
             }
             return .applied(result.effective, isOutOfOffice: false)
         } catch {
@@ -129,20 +125,20 @@ struct WidgetStatusActions: Sendable {
     }
 
     private static func finish(_ outcomes: [String: StatusFanOut.Outcome]) throws {
+        BlickSnapshot.patchAndReload(outcomes)
         guard StatusFanOut.succeeded(outcomes) else {
-            BlickSnapshot.reloadStatusSurfaces()
             throw StatusActionError.applyFailed
-        }
-        for case let (account, .applied(presence, isOutOfOffice)) in outcomes {
-            BlickSnapshot.patchAndReload(account: account, presence: presence, isOutOfOffice: isOutOfOffice)
         }
     }
 
     private static func finishLegacy(_ outcome: StatusFanOut.Outcome) throws {
-        guard case .applied(let presence, let isOutOfOffice) = outcome else {
+        if let readBack = outcome.readBack {
+            BlickSnapshot.patchAndReload(presence: readBack.presence, isOutOfOffice: readBack.isOutOfOffice)
+        } else {
             BlickSnapshot.reloadStatusSurfaces()
+        }
+        guard case .applied = outcome else {
             throw StatusActionError.applyFailed
         }
-        BlickSnapshot.patchAndReload(presence: presence, isOutOfOffice: isOutOfOffice)
     }
 }

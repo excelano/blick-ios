@@ -32,6 +32,14 @@ struct StatusFanOutTests {
         #expect(!StatusFanOut.succeeded(outcomes))
     }
 
+    @Test func unhonoredAloneFails() {
+        let outcomes: [String: StatusFanOut.Outcome] = [
+            "a": .unhonored(.available, isOutOfOffice: false),
+            "b": .failed
+        ]
+        #expect(!StatusFanOut.succeeded(outcomes))
+    }
+
     @Test func runsEveryAccount() async {
         let accounts = [account("a"), account("b"), account("c")]
         let outcomes = await StatusFanOut.run(accounts) { account in

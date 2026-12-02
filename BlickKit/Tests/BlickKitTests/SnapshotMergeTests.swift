@@ -133,4 +133,28 @@ struct SnapshotMergeTests {
         #expect(patched.isOutOfOffice)
         #expect(patched.accountPresences == nil)
     }
+
+    @Test func settingStatusesPatchesEveryReadBack() {
+        let merged = BlickSnapshot.merged([
+            ("a", "a", snapshot(presence: .away, ooo: true)),
+            ("b", "b", snapshot(presence: .busy)),
+            ("c", "c", snapshot(presence: .available)),
+        ], now: now)
+        let patched = merged.settingStatuses([
+            "a": .unhonored(.available, isOutOfOffice: false),
+            "b": .applied(.doNotDisturb, isOutOfOffice: false),
+            "c": .failed,
+        ])
+        #expect(patched.accountPresences == [
+            AccountPresence(account: "a", label: "a", presence: .available, isOutOfOffice: false),
+            AccountPresence(account: "b", label: "b", presence: .doNotDisturb, isOutOfOffice: false),
+            AccountPresence(account: "c", label: "c", presence: .available, isOutOfOffice: false),
+        ])
+    }
+
+    @Test func settingStatusesWithoutReadBacksLeavesTheSnapshot() {
+        let patched = snapshot(presence: .away, ooo: true).settingStatuses(["a": .failed, "b": .needsSignIn])
+        #expect(patched.presence == .away)
+        #expect(patched.isOutOfOffice)
+    }
 }

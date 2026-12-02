@@ -6,8 +6,18 @@ import Foundation
 public enum StatusFanOut {
     public enum Outcome: Equatable, Sendable {
         case applied(Presence, isOutOfOffice: Bool)
+        case unhonored(Presence, isOutOfOffice: Bool)
         case needsSignIn
         case failed
+
+        public var readBack: (presence: Presence, isOutOfOffice: Bool)? {
+            switch self {
+            case .applied(let presence, let isOutOfOffice), .unhonored(let presence, let isOutOfOffice):
+                (presence, isOutOfOffice)
+            case .needsSignIn, .failed:
+                nil
+            }
+        }
     }
 
     public static func run(
