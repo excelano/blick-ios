@@ -212,12 +212,12 @@ struct WatchEmailReaderView: View {
         .navigationTitle("Email")
         .task {
             // Opening it is reading it — tell the phone, then load the body.
-            receiver.sendMarkEmailRead(id: email.id)
-            fullBody = await receiver.requestEmailBody(id: email.id)
+            receiver.sendMarkEmailRead(id: email.id, account: email.account)
+            fullBody = await receiver.requestEmailBody(id: email.id, account: email.account)
             loaded = true
         }
         .sheet(isPresented: $showReply) {
-            WatchReplyView(receiver: receiver, target: .email(email.id))
+            WatchReplyView(receiver: receiver, target: .email(email.id, account: email.account))
         }
     }
 
@@ -242,11 +242,11 @@ struct WatchEmailReaderView: View {
 
     private func toggleFlag() {
         isFlagged.toggle()
-        receiver.sendSetEmailFlag(id: email.id, flagged: isFlagged)
+        receiver.sendSetEmailFlag(id: email.id, account: email.account, flagged: isFlagged)
     }
 
     private func markUnread() {
-        receiver.sendMarkEmailUnread(id: email.id)
+        receiver.sendMarkEmailUnread(id: email.id, account: email.account)
         dismiss()
     }
 }
@@ -279,12 +279,12 @@ struct WatchChatReaderView: View {
         }
         .navigationTitle("Chat")
         .task {
-            receiver.sendMarkChatRead(id: chat.id)
-            thread = await receiver.requestChatBody(id: chat.id)
+            receiver.sendMarkChatRead(id: chat.id, account: chat.account)
+            thread = await receiver.requestChatBody(id: chat.id, account: chat.account)
             loaded = true
         }
         .sheet(isPresented: $showReply) {
-            WatchReplyView(receiver: receiver, target: .chat(chat.id))
+            WatchReplyView(receiver: receiver, target: .chat(chat.id, account: chat.account))
         }
     }
 
@@ -304,7 +304,7 @@ struct WatchChatReaderView: View {
     }
 
     private func markUnread() {
-        receiver.sendMarkChatUnread(id: chat.id)
+        receiver.sendMarkChatUnread(id: chat.id, account: chat.account)
         dismiss()
     }
 }
@@ -312,8 +312,8 @@ struct WatchChatReaderView: View {
 /// Where a wrist-composed reply is headed. Same-channel only: an email reply
 /// relays reply-all, a chat reply posts into the existing Teams thread.
 enum WatchReplyTarget {
-    case email(String)
-    case chat(String)
+    case email(String, account: String?)
+    case chat(String, account: String?)
 }
 
 /// The wrist reply composer. A single `TextField` gives the standard watchOS
@@ -327,7 +327,7 @@ struct WatchReplyView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var sending = false
-    @State private var failed = false
+    @State private var failure: String?
 
     var body: some View {
         NavigationStack {
@@ -348,8 +348,8 @@ struct WatchReplyView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(trimmed.isEmpty || sending)
-                    if failed {
-                        Text("Couldn't send — open iPhone.")
+                    if let failure {
+                        Text(failure)
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -366,17 +366,17 @@ struct WatchReplyView: View {
 
     private func send() async {
         sending = true
-        failed = false
-        let ok: Bool
+        failure = nil
+        let outcome: WatchSessionReceiver.ReplyOutcome
         switch target {
-        case .email(let id): ok = await receiver.sendReplyEmail(id: id, text: trimmed)
-        case .chat(let id): ok = await receiver.sendReplyChat(id: id, text: trimmed)
+        case .email(let id, let account): outcome = await receiver.sendReplyEmail(id: id, account: account, text: trimmed)
+        case .chat(let id, let account): outcome = await receiver.sendReplyChat(id: id, account: account, text: trimmed)
         }
         sending = false
-        if ok {
-            dismiss()
-        } else {
-            failed = true
+        switch outcome {
+        case .sent: dismiss()
+        case .failed: failure = "Couldn't send — open iPhone."
+        case .needsPhone: failure = "Needs your iPhone"
         }
     }
 }

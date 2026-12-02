@@ -376,6 +376,31 @@ public struct BlickSnapshot: Codable {
         )
     }
 
+    public func replacingAccount(_ account: String, with part: BlickSnapshot) -> BlickSnapshot {
+        guard accountPresences != nil else { return part }
+        let patched = settingStatus(account: account, presence: part.presence, isOutOfOffice: part.isOutOfOffice)
+        let emails = MergeOrder.newestFirst(
+            [topEmails.filter { $0.account != account }, part.topEmails.map { $0.tagged(account) }], date: \.received)
+        let chats = MergeOrder.newestFirst(
+            [topChats.filter { $0.account != account }, part.topChats.map { $0.tagged(account) }], date: \.sent)
+        return BlickSnapshot(
+            updatedAt: part.updatedAt,
+            nextMeetingSubject: nextMeetingSubject,
+            nextMeetingStart: nextMeetingStart,
+            nextMeetingEnd: nextMeetingEnd,
+            nextMeetingOrganizer: nextMeetingOrganizer,
+            nextMeetingJoinUrl: nextMeetingJoinUrl,
+            unreadEmailCount: unreadEmailCount,
+            chatCount: chatCount,
+            presence: patched.presence,
+            isOutOfOffice: patched.isOutOfOffice,
+            laterMeetings: laterMeetings,
+            topEmails: Array(emails.prefix(max(topEmails.count, part.topEmails.count))),
+            topChats: Array(chats.prefix(max(topChats.count, part.topChats.count))),
+            accountPresences: patched.accountPresences
+        )
+    }
+
     /// Today's full meeting list reconstructed from the snapshot —
     /// the original `nextMeeting*` fields packaged as a `SnapshotMeeting`,
     /// followed by `laterMeetings` in chronological order. Empty when no

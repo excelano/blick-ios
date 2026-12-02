@@ -34,6 +34,12 @@ struct BlickWatchApp: App {
                 WatchGlanceView(receiver: receiver)
             }
             .environment(\.solarClock, receiver.solarClock)
+            .overlay(alignment: .top) {
+                if let notice = receiver.notice {
+                    WatchToast(text: notice)
+                }
+            }
+            .animation(.easeInOut(duration: 0.2), value: receiver.notice)
         }
         .onChange(of: scenePhase, initial: true) {
             Self.scheduleRefresh()

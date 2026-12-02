@@ -41,12 +41,7 @@ struct WatchGlanceView: View {
         }
         .overlay(alignment: .top) {
             if showUnreachableToast {
-                Text("Phone unreachable")
-                    .font(.caption2.weight(.semibold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(.regularMaterial, in: .capsule)
-                    .transition(.opacity)
+                WatchToast(text: "Phone unreachable")
             }
         }
         .animation(.easeInOut(duration: 0.2), value: showUnreachableToast)
@@ -61,6 +56,7 @@ struct WatchGlanceView: View {
             PresencePickerSheet(
                 currentPresence: receiver.snapshot?.presence ?? .unknown,
                 isOutOfOffice: receiver.snapshot?.isOutOfOffice ?? false,
+                isMixed: receiver.snapshot?.isMixed ?? false,
                 onSelectPresence: { selection in
                     showingPicker = false
                     pendingAction = true
@@ -105,11 +101,18 @@ struct WatchGlanceView: View {
     /// of `presenceIcon` so the spinner can overlay it without changing
     /// the button's layout footprint — the glyph defines the size; the
     /// spinner just paints on top.
+    @ViewBuilder
     private var glyphContent: some View {
-        StatusGlyph(
-            presence: receiver.snapshot?.presence ?? .unknown,
-            isOutOfOffice: receiver.snapshot?.isOutOfOffice ?? false
-        )
+        if receiver.snapshot?.isMixed ?? false {
+            Image(systemName: PresenceStyle.mixed.symbolName)
+                .foregroundStyle(PresenceStyle.mixed.tint)
+                .accessibilityLabel(PresenceStyle.mixed.label)
+        } else {
+            StatusGlyph(
+                presence: receiver.snapshot?.presence ?? .unknown,
+                isOutOfOffice: receiver.snapshot?.isOutOfOffice ?? false
+            )
+        }
     }
 
     @ViewBuilder
@@ -324,6 +327,7 @@ struct WatchGlanceView: View {
 private struct PresencePickerSheet: View {
     let currentPresence: Presence
     let isOutOfOffice: Bool
+    let isMixed: Bool
     let onSelectPresence: (Presence) -> Void
     let onSelectOutOfOffice: () -> Void
 
@@ -347,7 +351,7 @@ private struct PresencePickerSheet: View {
     }
 
     private func presenceRow(_ state: Presence) -> some View {
-        let isSelected = !isOutOfOffice && currentPresence == state
+        let isSelected = !isMixed && !isOutOfOffice && currentPresence == state
         return Button {
             onSelectPresence(state)
         } label: {
@@ -370,12 +374,25 @@ private struct PresencePickerSheet: View {
                 OutOfOfficeGlyph()
                 Text("Out of office")
                 Spacer()
-                if isOutOfOffice {
+                if !isMixed && isOutOfOffice {
                     Image(systemName: "checkmark")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Brand.accent)
                 }
             }
         }
+    }
+}
+
+struct WatchToast: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.caption2.weight(.semibold))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(.regularMaterial, in: .capsule)
+            .transition(.opacity)
     }
 }

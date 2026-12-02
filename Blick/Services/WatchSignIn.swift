@@ -38,14 +38,15 @@ final class WatchSignIn {
         return WCSession.default.isPaired && WCSession.default.isWatchAppInstalled
     }
 
-    func signIn(using session: WebAuthenticationSession) async {
+    func signIn(_ account: Account, using session: WebAuthenticationSession) async {
         state = .working
         do {
             typealias Field = WatchSignInWire.Field
             let began = try await send([
                 WatchSignInWire.stepKey: WatchSignInWire.Step.begin,
-                Field.clientID: Constants.effectiveClientID,
-                Field.authority: Constants.effectiveAuthority,
+                Field.clientID: account.clientID,
+                Field.authority: account.authority,
+                Field.accountID: account.id,
             ])
             guard let urlString = began[Field.url] as? String, let url = URL(string: urlString) else {
                 throw WatchSignInError.message("The watch did not answer. Open Blick on the watch and try again.")
@@ -64,6 +65,7 @@ final class WatchSignIn {
                 Field.code: code,
                 Field.state: state,
             ])
+            UserDefaults.standard.set(account.id, forKey: AppStorageKey.watchAccount)
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
             state = persistedState
         } catch {
@@ -75,6 +77,10 @@ final class WatchSignIn {
         guard WCSession.isSupported() else { return }
         WCSession.default.transferUserInfo([WatchSignInWire.stepKey: WatchSignInWire.Step.signOut])
         setSignedIn(false)
+    }
+
+    func accountID(among accounts: [Account]) -> String? {
+        UserDefaults.standard.string(forKey: AppStorageKey.watchAccount) ?? accounts.first?.id
     }
 
     func handleReport(_ result: String) {
@@ -93,6 +99,7 @@ final class WatchSignIn {
 
     private func setSignedIn(_ signedIn: Bool) {
         UserDefaults.standard.set(signedIn, forKey: Self.signedInKey)
+        if !signedIn { UserDefaults.standard.removeObject(forKey: AppStorageKey.watchAccount) }
         state = signedIn ? .signedIn : .notSignedIn
     }
 

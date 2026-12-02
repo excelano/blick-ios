@@ -24,7 +24,7 @@ final class WatchSignInRelay {
                 clientID: message[Field.clientID] as? String ?? PublishedConfig.clientID,
                 authority: message[Field.authority] as? String ?? PublishedConfig.authority
             )
-            let attempt = WatchSignInAttempt(registration: registration)
+            let attempt = WatchSignInAttempt(registration: registration, accountID: message[Field.accountID] as? String)
             pending = attempt
             return [Field.url: attempt.authorizeURL.absoluteString]
         case WatchSignInWire.Step.code:

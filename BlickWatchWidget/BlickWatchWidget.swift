@@ -71,7 +71,10 @@ struct WatchCornerView: View {
 
     @ViewBuilder
     private var cornerGlyph: some View {
-        if let snapshot = entry.snapshot, snapshot.isOutOfOffice {
+        if entry.snapshot?.isMixed ?? false {
+            Image(systemName: PresenceStyle.mixed.symbolName)
+                .font(.system(size: 32, weight: .semibold))
+        } else if let snapshot = entry.snapshot, snapshot.isOutOfOffice {
             cornerBadge("arrow.up.forward")
         } else if let presence = entry.snapshot?.presence,
                   presence == .beRightBack || presence == .away {
@@ -90,6 +93,9 @@ struct WatchCornerView: View {
     private var cornerLabel: String {
         if let meeting = entry.snapshot?.currentOrNextMeeting(referenceDate: entry.date) {
             return meetingCountdown(meeting.start, referenceDate: entry.date, clock: entry.solarClock)
+        }
+        if entry.snapshot?.isMixed ?? false {
+            return PresenceStyle.mixed.label
         }
         if let snapshot = entry.snapshot, snapshot.isOutOfOffice {
             return "Out of office"
@@ -235,9 +241,16 @@ struct WatchRectangularView: View {
     }
 
     private func presenceGlyph(for snapshot: BlickSnapshot) -> some View {
-        StatusGlyph(presence: snapshot.presence, isOutOfOffice: snapshot.isOutOfOffice)
-            .font(.subheadline)
-            .imageScale(.medium)
+        Group {
+            if snapshot.isMixed {
+                Image(systemName: PresenceStyle.mixed.symbolName)
+                    .foregroundStyle(PresenceStyle.mixed.tint)
+            } else {
+                StatusGlyph(presence: snapshot.presence, isOutOfOffice: snapshot.isOutOfOffice)
+            }
+        }
+        .font(.subheadline)
+        .imageScale(.medium)
     }
 }
 
@@ -284,6 +297,7 @@ struct WatchCircularView: View {
     }
 
     private var ringColor: Color {
+        if entry.snapshot?.isMixed ?? false { return PresenceStyle.mixed.tint }
         if let snapshot = entry.snapshot, snapshot.isOutOfOffice { return OutOfOfficeGlyph.tint }
         return (entry.snapshot?.presence ?? .unknown).tint
     }

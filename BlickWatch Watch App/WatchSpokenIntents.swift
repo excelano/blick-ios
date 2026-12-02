@@ -105,7 +105,8 @@ struct WatchCurrentPresenceIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         .result(dialog: fromSnapshot(receiver) {
-            StatusSpeech.currentPresence($0.presence, isOutOfOffice: $0.isOutOfOffice)
+            $0.accountPresences.flatMap(PresenceAgreement.of).map(StatusSpeech.presence)
+                ?? StatusSpeech.currentPresence($0.presence, isOutOfOffice: $0.isOutOfOffice)
         })
     }
 }

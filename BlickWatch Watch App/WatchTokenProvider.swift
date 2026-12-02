@@ -17,6 +17,7 @@ private nonisolated struct WatchCredential: Codable {
     var refreshToken: String
     let registration: WatchRegistration
     var identity: ChatIdentity?
+    let accountID: String?
 }
 
 enum WatchAuthError: LocalizedError {
@@ -38,11 +39,13 @@ struct WatchSignInAttempt {
     static let redirectURI = "\(callbackScheme)://auth"
 
     let registration: WatchRegistration
+    let accountID: String?
     fileprivate let verifier = WatchSignInAttempt.randomToken()
     let state = WatchSignInAttempt.randomToken()
 
-    init(registration: WatchRegistration) {
+    init(registration: WatchRegistration, accountID: String?) {
         self.registration = registration
+        self.accountID = accountID
     }
 
     var authorizeURL: URL {
@@ -91,6 +94,8 @@ actor WatchTokenProvider: GraphTokenProvider {
 
     var registration: WatchRegistration? { WatchKeychain.read()?.registration }
 
+    var accountID: String? { WatchKeychain.read()?.accountID }
+
     func graphAccessToken() async throws -> String {
         if let cached, cached.expires.timeIntervalSinceNow > Self.expiryMargin { return cached.token }
         if let inFlight { return try await inFlight.value }
@@ -110,7 +115,12 @@ actor WatchTokenProvider: GraphTokenProvider {
         guard let refreshToken = tokens.refreshToken else {
             throw WatchAuthError.rejected(code: "no_refresh_token", description: "The sign-in returned no refresh token.")
         }
-        WatchKeychain.write(WatchCredential(refreshToken: refreshToken, registration: attempt.registration, identity: tokens.identity))
+        WatchKeychain.write(WatchCredential(
+            refreshToken: refreshToken,
+            registration: attempt.registration,
+            identity: tokens.identity,
+            accountID: attempt.accountID
+        ))
         cached = (tokens.accessToken, tokens.expires)
     }
 
@@ -130,7 +140,8 @@ actor WatchTokenProvider: GraphTokenProvider {
                 WatchKeychain.write(WatchCredential(
                     refreshToken: rotated,
                     registration: credential.registration,
-                    identity: tokens.identity ?? credential.identity
+                    identity: tokens.identity ?? credential.identity,
+                    accountID: credential.accountID
                 ))
             }
             cached = (tokens.accessToken, tokens.expires)

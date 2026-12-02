@@ -157,4 +157,29 @@ struct SnapshotMergeTests {
         #expect(patched.presence == .away)
         #expect(patched.isOutOfOffice)
     }
+    @Test func replacingAccountKeepsTheOtherAccountsItems() {
+        let a = snapshot(presence: .available,
+                         topEmails: [email("a1", minutesAgo: 5), email("a2", minutesAgo: 50)],
+                         topChats: [chat("ac", minutesAgo: 5), chat("ac2", minutesAgo: 50)])
+        let b = snapshot(presence: .busy,
+                         topEmails: [email("b1", minutesAgo: 20), email("b2", minutesAgo: 60)],
+                         topChats: [chat("bc", minutesAgo: 20), chat("bc2", minutesAgo: 60)])
+        let merged = BlickSnapshot.merged([("a", "contoso", a), ("b", "fabrikam", b)], now: now)
+        let fresh = snapshot(presence: .busy, topEmails: [email("a9", minutesAgo: 1)])
+        let replaced = merged.replacingAccount("a", with: fresh)
+        #expect(replaced.topEmails.map(\.id) == ["a9", "b1"])
+        #expect(replaced.topEmails.map(\.account) == ["a", "b"])
+        #expect(replaced.topChats.map(\.id) == ["bc"])
+        #expect(replaced.accountPresences?.map(\.presence) == [.busy, .busy])
+        #expect(replaced.presence == .busy)
+        #expect(!replaced.isMixed)
+    }
+
+    @Test func replacingAccountWithoutAccountPresencesTakesThePart() {
+        let single = snapshot(topEmails: [email("old", minutesAgo: 5)])
+        let fresh = snapshot(presence: .away, topEmails: [email("new", minutesAgo: 1)])
+        let replaced = single.replacingAccount("a", with: fresh)
+        #expect(replaced.topEmails.map(\.id) == ["new"])
+        #expect(replaced.presence == .away)
+    }
 }

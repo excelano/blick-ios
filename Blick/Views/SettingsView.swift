@@ -45,7 +45,7 @@ struct SettingsView: View {
                 }
                 bogenzeitSection
                 if isSignedIn {
-                    WatchSignInSection()
+                    WatchSignInSection(accounts: workday.accounts.accounts)
                 }
                 #if DEBUG
                 demoSection
@@ -314,10 +314,7 @@ struct SettingsView: View {
         let isLast = workday.accounts.accounts.count == 1
         if isLast { dismiss() }
         Task { @MainActor in
-            if isLast, !DemoMode.isActive {
-                try? await Task.sleep(for: .milliseconds(50))
-                WatchSignIn.shared.signOut()
-            }
+            if isLast { try? await Task.sleep(for: .milliseconds(50)) }
             await workday.removeAccount(account.id)
         }
     }

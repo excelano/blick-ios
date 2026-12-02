@@ -31,6 +31,7 @@ final class WatchSessionReceiver: NSObject {
     /// True once the WCSession has activated. Until then we can't
     /// reliably check `isReachable` or queue user-info.
     private(set) var isActivated: Bool = false
+    private(set) var notice: String?
 
     @ObservationIgnored private let logger = Logger(subsystem: "com.excelano.checkin.watch", category: "session-receiver")
 
@@ -84,35 +85,35 @@ final class WatchSessionReceiver: NSObject {
     /// marks it read, as on the phone). Fire-and-forget: queued via
     /// `transferUserInfo` if the phone is away, and the phone re-pushes a
     /// snapshot so the unread list drops it.
-    func sendMarkEmailRead(id: String) {
-        send([WireKey.actionKind: ActionKind.markEmailRead.rawValue, WireKey.id: id])
+    func sendMarkEmailRead(id: String, account: String?) {
+        send([WireKey.actionKind: ActionKind.markEmailRead.rawValue, WireKey.id: id], account: account)
     }
 
     /// Tell the phone the user read a chat on the watch. Same semantics.
-    func sendMarkChatRead(id: String) {
-        send([WireKey.actionKind: ActionKind.markChatRead.rawValue, WireKey.id: id])
+    func sendMarkChatRead(id: String, account: String?) {
+        send([WireKey.actionKind: ActionKind.markChatRead.rawValue, WireKey.id: id], account: account)
     }
 
     /// Flip an email back to unread from the wrist. Fire-and-forget, like the
     /// mark-read path; the Graph state changes right away and the phone's list
     /// reconciles on its next refresh.
-    func sendMarkEmailUnread(id: String) {
-        send([WireKey.actionKind: ActionKind.markEmailUnread.rawValue, WireKey.id: id])
+    func sendMarkEmailUnread(id: String, account: String?) {
+        send([WireKey.actionKind: ActionKind.markEmailUnread.rawValue, WireKey.id: id], account: account)
     }
 
     /// Flip a chat back to unread from the wrist. Same semantics.
-    func sendMarkChatUnread(id: String) {
-        send([WireKey.actionKind: ActionKind.markChatUnread.rawValue, WireKey.id: id])
+    func sendMarkChatUnread(id: String, account: String?) {
+        send([WireKey.actionKind: ActionKind.markChatUnread.rawValue, WireKey.id: id], account: account)
     }
 
     /// Flag or unflag an email from the wrist. Fire-and-forget; the phone runs
     /// the Graph call and re-pushes the snapshot.
-    func sendSetEmailFlag(id: String, flagged: Bool) {
+    func sendSetEmailFlag(id: String, account: String?, flagged: Bool) {
         send([
             WireKey.actionKind: ActionKind.setEmailFlagged.rawValue,
             WireKey.id: id,
             WireKey.flagged: flagged
-        ])
+        ], account: account)
     }
 
     /// Outcome of a watch-initiated refresh request, used by the glance
@@ -181,7 +182,9 @@ final class WatchSessionReceiver: NSObject {
     private func refreshStandalone() async -> Bool {
         guard await WatchStandalone.isAvailable else { return false }
         do {
-            apply(try await WatchStandalone.snapshot())
+            let fresh = try await WatchStandalone.snapshot()
+            let account = await WatchTokenProvider.shared.accountID
+            apply(account.flatMap { snapshot?.replacingAccount($0, with: fresh) } ?? fresh)
             return true
         } catch {
             logger.error("standalone refresh failed: \(error.localizedDescription, privacy: .public)")
@@ -193,16 +196,16 @@ final class WatchSessionReceiver: NSObject {
     /// phone isn't reachable or the fetch fails — the reader then falls back to
     /// the snapshot preview it already has.
     @MainActor
-    func requestEmailBody(id: String) async -> String? {
+    func requestEmailBody(id: String, account: String?) async -> String? {
         if let body = await requestBody(kind: .fetchEmailBody, id: id) { return body }
-        return await standalone { try await WatchStandalone.emailText(id: id) }
+        return await standalone(on: account) { try await WatchStandalone.emailText(id: id) }
     }
 
     /// Ask the phone for a chat's recent transcript. Same fallback semantics.
     @MainActor
-    func requestChatBody(id: String) async -> String? {
+    func requestChatBody(id: String, account: String?) async -> String? {
         if let body = await requestBody(kind: .fetchChatBody, id: id) { return body }
-        return await standalone { try await WatchStandalone.chatText(id: id) }
+        return await standalone(on: account) { try await WatchStandalone.chatText(id: id) }
     }
 
     /// Ask the phone for the recent inbox (read + unread) to browse deeper than
@@ -248,21 +251,30 @@ final class WatchSessionReceiver: NSObject {
         }
     }
 
+    enum ReplyOutcome {
+        case sent
+        case failed
+        case needsPhone
+    }
+
     /// Send an email reply-all from the wrist and wait for the phone's ack.
-    /// Returns true when the phone confirms the send, false when it fails or
-    /// the phone isn't reachable — a reply is a real send, so we never queue it
-    /// silently; the caller tells the user to open the iPhone instead.
     @MainActor
-    func sendReplyEmail(id: String, text: String) async -> Bool {
-        if let acknowledged = await sendReply(kind: .replyEmail, id: id, text: text) { return acknowledged }
-        return await standalone { try await WatchStandalone.replyToEmail(id: id, text: text) } != nil
+    func sendReplyEmail(id: String, account: String?, text: String) async -> ReplyOutcome {
+        if let acknowledged = await sendReply(kind: .replyEmail, id: id, text: text) { return acknowledged ? .sent : .failed }
+        return await standaloneReply(on: account) { try await WatchStandalone.replyToEmail(id: id, text: text) }
     }
 
     /// Send a Teams chat reply from the wrist. Same ack semantics.
     @MainActor
-    func sendReplyChat(id: String, text: String) async -> Bool {
-        if let acknowledged = await sendReply(kind: .replyChat, id: id, text: text) { return acknowledged }
-        return await standalone { try await WatchStandalone.replyToChat(id: id, text: text) } != nil
+    func sendReplyChat(id: String, account: String?, text: String) async -> ReplyOutcome {
+        if let acknowledged = await sendReply(kind: .replyChat, id: id, text: text) { return acknowledged ? .sent : .failed }
+        return await standaloneReply(on: account) { try await WatchStandalone.replyToChat(id: id, text: text) }
+    }
+
+    @MainActor
+    private func standaloneReply(on account: String?, _ work: () async throws -> Void) async -> ReplyOutcome {
+        guard await canActStandalone(on: account) else { return .needsPhone }
+        return await standalone(work) != nil ? .sent : .failed
     }
 
     @MainActor
@@ -314,7 +326,7 @@ final class WatchSessionReceiver: NSObject {
         }
     }
 
-    private func send(_ payload: [String: Any]) {
+    private func send(_ payload: [String: Any], account: String? = nil) {
         guard WCSession.isSupported() else { return }
         let session = WCSession.default
         guard session.activationState == .activated else {
@@ -330,24 +342,64 @@ final class WatchSessionReceiver: NSObject {
                 }
             }
         } else {
-            sendWhilePhoneAway(payload)
+            sendWhilePhoneAway(payload, account: account)
         }
     }
 
     /// With the phone out of reach, run the action against Graph directly when
     /// the watch is signed in, then refresh; otherwise, or if that fails, queue
     /// it for the phone as before.
-    private func sendWhilePhoneAway(_ payload: [String: Any]) {
+    private func sendWhilePhoneAway(_ payload: [String: Any], account: String?) {
         nonisolated(unsafe) let payload = payload
         Task { @MainActor in
-            let wasOutOfOffice = snapshot?.isOutOfOffice ?? false
+            guard await canActStandalone(on: account) else {
+                announce(Self.needsPhoneText)
+                WCSession.default.transferUserInfo(payload)
+                return
+            }
+            let own = await watchAccountPresence()
+            let wasOutOfOffice = own?.isOutOfOffice ?? snapshot?.isOutOfOffice ?? false
             let done = await standalone { try await WatchStandalone.perform(payload, wasOutOfOffice: wasOutOfOffice) } != nil
             if done {
+                if let own, Self.statusKinds.contains(payload[WireKey.actionKind] as? String ?? "") {
+                    announce("Set for \(own.label) only")
+                }
                 _ = await refreshStandalone()
             } else {
                 WCSession.default.transferUserInfo(payload)
             }
         }
+    }
+
+    private static let needsPhoneText = "Needs your iPhone"
+    private static let statusKinds: Set = [ActionKind.setPresence.rawValue, ActionKind.setOutOfOffice.rawValue]
+
+    private func canActStandalone(on account: String?) async -> Bool {
+        WatchStandaloneScope.canAct(itemAccount: account, watchAccount: await WatchTokenProvider.shared.accountID)
+    }
+
+    @MainActor
+    private func watchAccountPresence() async -> AccountPresence? {
+        guard let account = await WatchTokenProvider.shared.accountID else { return nil }
+        return snapshot?.accountPresences?.first { $0.account == account }
+    }
+
+    @MainActor
+    private func announce(_ text: String) {
+        notice = text
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            if notice == text { notice = nil }
+        }
+    }
+
+    @MainActor
+    private func standalone<T>(on account: String?, _ work: () async throws -> T) async -> T? {
+        guard await canActStandalone(on: account) else {
+            announce(Self.needsPhoneText)
+            return nil
+        }
+        return await standalone(work)
     }
 
     @MainActor

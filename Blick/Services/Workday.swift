@@ -589,6 +589,9 @@ final class Workday {
         let inbox = inboxes[id] ?? accounts.sessions[id].map(makeInbox)
         await inbox?.close()
         forgetOwners(of: id)
+        if !DemoMode.isActive, WatchSignIn.shared.accountID(among: accounts.accounts) == id {
+            WatchSignIn.shared.signOut()
+        }
         accounts.remove(id)
         if viewedChoice == id { viewed = Self.allAccounts }
         if lastSender == id { setLastSender(nil) }

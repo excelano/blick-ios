@@ -22,6 +22,7 @@ public enum WatchSignInWire {
     public enum Field {
         public static let clientID = "clientID"
         public static let authority = "authority"
+        public static let accountID = "accountID"
         public static let url = "url"
         public static let code = "code"
         public static let state = "state"

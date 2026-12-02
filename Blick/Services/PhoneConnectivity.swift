@@ -311,7 +311,8 @@ extension PhoneConnectivity: WCSessionDelegate {
             if let report = userInfo[WatchSignInWire.reportKey] as? String {
                 WatchSignIn.shared.handleReport(report)
             } else if let pin = userInfo[WatchPresencePinWire.reportKey] as? String {
-                PreferredPresenceStore().record(watchReport: pin)
+                PreferredPresenceStore(account: WatchSignIn.shared.accountID(among: AccountsStore().load()))
+                    .record(watchReport: pin)
             } else {
                 self.handleAction(userInfo)
             }
