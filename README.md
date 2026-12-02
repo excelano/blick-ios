@@ -10,7 +10,11 @@ opening the app.
 Blick holds any number of Microsoft 365 accounts and shows them as one day:
 meetings, mail and chats from every account interleaved and tagged with the
 account they came from, with a filter that narrows the screen to one account.
-Every action goes through the account its item came from. The widget, Control Center controls, Siri and Shortcuts and the watch show the sum across accounts, read "Mixed" when presences differ, and apply a presence or Out of Office change to every account.
+Every action goes through the account its item came from.
+The widget adds up the unread counts across accounts and shows "Mixed" in place
+of a presence when the accounts disagree; the watch does the same. A presence or
+Out of Office change from the widget, Control Center, Siri, Shortcuts or the
+watch applies to every account.
 
 It talks only to Microsoft Graph and Microsoft identity, with each account's own
 permissions. There is no backend, no analytics and no third-party SDK.
