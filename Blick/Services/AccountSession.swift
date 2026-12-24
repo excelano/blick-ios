@@ -190,7 +190,7 @@ enum AuthError: LocalizedError {
             return "Open Blick and sign in to use this shortcut."
         case .adminConsentRequired(let code):
             var message =
-                "Your organization's Microsoft 365 settings blocked the sign-in. " +
+                "Your organization's settings blocked the sign-in. " +
                 "This usually means an administrator needs to approve Blick before you can use it, " +
                 "and it's not a problem with the app or your account.\n\n" +
                 "For an email you can forward to your IT team, see [excelano.com/blick](https://excelano.com/blick/#admin-approval)."

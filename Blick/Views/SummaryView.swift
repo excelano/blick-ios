@@ -215,8 +215,8 @@ struct SummaryView: View {
 
     private var failureText: String {
         let failing = workday.isMerged ? workday.accountsFailingRefresh : []
-        guard !failing.isEmpty else { return "Couldn't reach Microsoft \u{2014} pull to retry" }
-        return "Couldn't reach Microsoft for \(failing.joined(separator: ", ")) \u{2014} pull to retry"
+        guard !failing.isEmpty else { return "Couldn't reach your account \u{2014} pull to retry" }
+        return "Couldn't refresh \(failing.joined(separator: ", ")) \u{2014} pull to retry"
     }
 
     private var topBar: some View {
@@ -560,7 +560,7 @@ struct SummaryView: View {
                 Button {
                     openChat(chat)
                 } label: {
-                    Label("Open in Teams", systemImage: "arrow.up.forward.app")
+                    Label("Open full chat", systemImage: "arrow.up.forward.app")
                 }
             }
         }

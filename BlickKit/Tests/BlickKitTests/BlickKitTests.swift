@@ -47,8 +47,8 @@ struct ReadAloudTests {
             emailTotal: 1
         )
         #expect(lines == [
-            "Teams from Bob: Are you joining standup.",
-            "Teams from Priya: Pushed the fix.",
+            "Chat from Bob: Are you joining standup.",
+            "Chat from Priya: Pushed the fix.",
             "Email from Sarah, Q3 budget: Look before Friday."
         ])
         #expect(overflow == nil)
@@ -100,7 +100,7 @@ struct ReadAloudTests {
         let (lines, _) = StatusSpeech.readAloud(
             chats: [("   ", "hi there")], chatTotal: 1, emails: [], emailTotal: 0
         )
-        #expect(lines == ["Teams from someone: hi there."])
+        #expect(lines == ["Chat from someone: hi there."])
     }
 
     @Test func emptySubjectDropsTheComma() {
@@ -115,7 +115,7 @@ struct ReadAloudTests {
         let (lines, _) = StatusSpeech.readAloud(
             chats: [("Bob", "")], chatTotal: 1, emails: [], emailTotal: 0
         )
-        #expect(lines == ["Teams from Bob."])
+        #expect(lines == ["Chat from Bob."])
     }
 
     /// Long previews trim at a word boundary within the limit, carry no
@@ -126,7 +126,7 @@ struct ReadAloudTests {
             chats: [("Bob", long)], chatTotal: 1, emails: [], emailTotal: 0
         )
         let line = try! #require(lines.first)
-        #expect(line.hasPrefix("Teams from Bob: alpha"))
+        #expect(line.hasPrefix("Chat from Bob: alpha"))
         #expect(line.hasSuffix("."))
         #expect(!line.contains("…"))
         #expect(!line.contains("  ")) // whitespace collapsed

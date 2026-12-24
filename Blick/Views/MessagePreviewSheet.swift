@@ -788,14 +788,14 @@ struct MessagePreviewSheet: View {
             HStack(spacing: 6) {
                 Image(systemName: "arrow.up.forward.app")
                     .font(.caption)
-                Text("Earlier messages are in Teams")
+                Text("Earlier messages are in the full chat")
                     .font(.caption)
             }
             .foregroundStyle(Brand.accent)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Open this chat in Teams")
+        .accessibilityHint("Open the full chat")
     }
 
     @ViewBuilder

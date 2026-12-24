@@ -62,7 +62,7 @@ struct MeetingCard: View {
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
             .accessibilityLabel(accessibilityLabel)
-            .accessibilityHint("Join meeting in Teams")
+            .accessibilityHint("Join meeting")
 
             if meeting.hasConflict {
                 Button(action: onConflictTap) {

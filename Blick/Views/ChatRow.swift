@@ -62,7 +62,7 @@ struct ChatRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Teams chat from \(chat.from)")
+        .accessibilityLabel("Chat from \(chat.from)")
         .accessibilityHint("Preview message")
     }
 

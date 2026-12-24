@@ -64,7 +64,7 @@ private struct SignInView: View {
                 Text("Blick")
                     .font(.system(.largeTitle, design: .monospaced).weight(.bold))
                     .foregroundStyle(.white)
-                Text("Sign in with your Microsoft 365 account to get started.")
+                Text("Sign in with your work or school account to get started.")
                     .font(.system(.body, design: .monospaced))
                     .foregroundStyle(Brand.textMuted)
                     .multilineTextAlignment(.center)
@@ -72,7 +72,7 @@ private struct SignInView: View {
                 Button(action: signIn) {
                     HStack(spacing: 8) {
                         if isSigningIn { ProgressView().tint(.white) }
-                        Text(isSigningIn ? "Signing In\u{2026}" : "Sign In with Microsoft")
+                        Text(isSigningIn ? "Signing In\u{2026}" : "Sign In")
                     }
                     .font(.system(.body, design: .monospaced).weight(.medium))
                     .foregroundStyle(.white)

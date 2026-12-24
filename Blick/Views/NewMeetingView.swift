@@ -58,7 +58,7 @@ struct NewMeetingView: View {
                 }
                 Section {
                     TextField("Title", text: $subject)
-                    Toggle("Teams meeting", isOn: $teams)
+                    Toggle("Online meeting", isOn: $teams)
                         .tint(Brand.accent)
                 }
                 attendeesSection

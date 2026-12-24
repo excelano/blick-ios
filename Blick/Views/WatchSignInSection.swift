@@ -55,7 +55,7 @@ struct WatchSignInSection: View {
     }
 
     private var footerText: String {
-        let base = "Signs the watch in on its own so it can refresh and act when your iPhone is away. This iPhone runs the Microsoft sign-in and passes the watch a one-time code. The watch exchanges it for its own token, which stays on the watch."
+        let base = "Signs the watch in on its own so it can refresh and act when your iPhone is away. This iPhone runs the sign-in and passes the watch a one-time code. The watch exchanges it for its own token, which stays on the watch."
         guard accounts.count > 1 else { return base }
         return base + " The watch signs in to one account; with your iPhone away, it acts only on that account's mail and chats."
     }

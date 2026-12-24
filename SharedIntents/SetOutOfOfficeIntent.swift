@@ -21,7 +21,7 @@ import BlickKit
 struct SetOutOfOfficeIntent: SetValueIntent {
     static var title: LocalizedStringResource = "Set Out of Office"
     static var description = IntentDescription(
-        "Turn your Outlook automatic replies (Out of Office) on or off."
+        "Turn your automatic replies (Out of Office) on or off."
     )
     static var openAppWhenRun = false
 

@@ -34,7 +34,7 @@ struct CustomMessageSheet: View {
                     .listRowBackground(Brand.bgDarker)
                     .disabled(initialMessage.isEmpty)
                 } footer: {
-                    Text("Shown under your name in Teams.")
+                    Text("Shown under your name to people you work with.")
                 }
             }
             .scrollContentBackground(.hidden)

@@ -32,7 +32,7 @@ struct OutOfOfficeControl: ControlWidget {
             .tint(OutOfOfficeGlyph.tint)
         }
         .displayName("Out of Office")
-        .description("Turn Outlook automatic replies on or off.")
+        .description("Turn automatic replies on or off.")
     }
 }
 
@@ -79,7 +79,7 @@ struct SetAvailableControl: ControlWidget {
             kind: ControlKind.setAvailable, status: .available,
             label: "Available",
             displayName: "Set Available",
-            description: "Set your Microsoft 365 status to Available."
+            description: "Set your status to Available."
         )
     }
 }
@@ -91,7 +91,7 @@ struct SetBusyControl: ControlWidget {
             kind: ControlKind.setBusy, status: .busy,
             label: "Busy",
             displayName: "Set Busy",
-            description: "Set your Microsoft 365 status to Busy."
+            description: "Set your status to Busy."
         )
     }
 }
@@ -103,7 +103,7 @@ struct SetDoNotDisturbControl: ControlWidget {
             kind: ControlKind.setDoNotDisturb, status: .doNotDisturb,
             label: "Do Not Disturb",
             displayName: "Set Do Not Disturb",
-            description: "Set your Microsoft 365 status to Do Not Disturb."
+            description: "Set your status to Do Not Disturb."
         )
     }
 }
@@ -115,7 +115,7 @@ struct SetBeRightBackControl: ControlWidget {
             kind: ControlKind.setBeRightBack, status: .beRightBack,
             label: "Be Right Back",
             displayName: "Set Be Right Back",
-            description: "Set your Microsoft 365 status to Be Right Back."
+            description: "Set your status to Be Right Back."
         )
     }
 }
@@ -127,7 +127,7 @@ struct SetAwayControl: ControlWidget {
             kind: ControlKind.setAway, status: .away,
             label: "Away",
             displayName: "Set Away",
-            description: "Set your Microsoft 365 status to Away."
+            description: "Set your status to Away."
         )
     }
 }
@@ -139,7 +139,7 @@ struct SetOfflineControl: ControlWidget {
             kind: ControlKind.setOffline, status: .offline,
             label: "Offline",
             displayName: "Set Offline",
-            description: "Set your Microsoft 365 status to Offline."
+            description: "Set your status to Offline."
         )
     }
 }
@@ -151,7 +151,7 @@ struct ResetStatusControl: ControlWidget {
             kind: ControlKind.resetStatus, status: .resetToAuto,
             label: "Reset to auto",
             displayName: "Reset to auto",
-            description: "Clear your status and let Microsoft 365 detect it automatically.",
+            description: "Clear your status and let it be detected automatically.",
             systemImage: "arrow.counterclockwise", tint: .cyan
         )
     }

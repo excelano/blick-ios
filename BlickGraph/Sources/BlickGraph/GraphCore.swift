@@ -171,7 +171,7 @@ public enum GraphError: LocalizedError {
         case .invalidURL(let path):
             return "Could not construct Graph URL for path \(path)."
         case .invalidResponse:
-            return "Invalid response from Microsoft Graph."
+            return "Invalid response from the server."
         case .httpError(let method, let path, let status, let body):
             return "Graph API \(method) \(path) returned \(status): \(body)"
         }

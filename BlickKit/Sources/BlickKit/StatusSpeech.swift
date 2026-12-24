@@ -83,7 +83,7 @@ public enum StatusSpeech {
                 : "Out of office is on, and you're showing as \(presence.displayName)."
         }
         return presence == .unknown
-            ? "Your presence isn't set — Microsoft 365 is showing it automatically."
+            ? "Your presence isn't set, so it shows automatically."
             : "You're showing as \(presence.displayName)."
     }
 
@@ -195,7 +195,7 @@ public enum StatusSpeech {
     private static func chatLine(from: String, preview: String) -> String {
         let snippet = spokenSnippet(preview)
         let who = spokenSender(from)
-        return snippet.isEmpty ? "Teams from \(who)." : "Teams from \(who): \(snippet)."
+        return snippet.isEmpty ? "Chat from \(who)." : "Chat from \(who): \(snippet)."
     }
 
     private static func emailLine(from: String, subject: String, preview: String) -> String {

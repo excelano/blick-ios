@@ -11,17 +11,17 @@
 # record's sign-in fields, never here.
 
 apple-review-notes = """
-Blick requires sign-in with a Microsoft 365 work or school account (Microsoft Entra ID). The demo account credentials are provided in the fields above. There is no separate in-app account to create.
+This update answers the notice about Guidelines 4.1 and 5.6. The app is renamed from "Blick for Microsoft 365" to "Blick: Workday at a Glance". Third-party names are removed from the name, subtitle, keywords, promotional text, description and release notes, and from the text of the app, its widget, its controls, its Siri actions and its Apple Watch app. The icon and the interface are Excelano's own artwork. Blick is an independent app by Excelano LLC, not affiliated with or endorsed by any other company.
 
-Getting started: launch the app, tap Sign In, and authenticate with the demo credentials in the Microsoft web sign-in sheet. After sign-in the home screen shows the account's next meeting, the rest of today's calendar, unread Outlook email, Teams chats with new activity, and current Teams presence. Pull down to refresh.
+Signing in: Blick is a client for the user's own work or school account, held with Microsoft 365. It uses Microsoft's public Graph API and sign-in library, with the signed-in user's own permissions. Tap Sign In and use the demo account in the fields above. The sign-in page is served by Microsoft and shows its own branding; it is not a page Blick draws or imitates. There is no separate Blick account to create.
 
-To exercise core functionality: tap the presence pill to set Teams presence; toggle Out of Office; RSVP to a calendar invitation from the meeting card or an email row; open an email or Teams chat to read or reply; tap an attachment to open it. All of this uses the Microsoft Graph API with the signed-in user's own permissions.
+After sign-in the home screen shows the account's next meeting, the rest of today's calendar, unread email, chats with new activity, and current presence. Pull down to refresh. To exercise core functionality: tap the presence pill to set presence; toggle Out of Office; RSVP to an invitation from the meeting card or an email row; open an email or chat to read or reply; tap an attachment to open it.
 
-A Home Screen widget and Control Center controls set presence and Out of Office without opening the app; on iPad the layout is a native split view; an Apple Watch app mirrors the same status on the wrist. The Apple Watch app receives only non-credential status data from the iPhone over WatchConnectivity and needs no separate sign-in. An optional Sign in on Apple Watch setting lets the watch authenticate itself so it works when the iPhone is away; it is off by default and not needed to review the app. If no paired Apple Watch is available, the watch features cannot be exercised but are not required to review the iPhone and iPad app. Siri and Shortcuts can report the next meeting, unread counts, and current presence, and set presence by voice.
+A Home Screen widget and Control Center controls set presence and Out of Office without opening the app; on iPad the layout is a native split view; an Apple Watch app mirrors the same status. The watch receives status data from the iPhone over WatchConnectivity and needs no separate sign-in. An optional Sign in on Apple Watch setting is off by default and not needed to review the app.
 
-Privacy: Blick has no backend server. It communicates only with Microsoft Graph and Microsoft identity endpoints using the signed-in user's credentials. There is no analytics SDK, no telemetry, and no third-party data collection. The source code is public at https://github.com/excelano/blick-ios.
+Privacy: Blick has no backend server, analytics SDK or telemetry. The source code is public at https://github.com/excelano/blick-ios.
 
-If sign-in is blocked: the demo account is configured for direct sign-in. If an unexpected Conditional Access or MFA prompt appears, please contact us at the email above and we will provide an alternative immediately.
+If sign-in is blocked: the demo account is configured for direct sign-in. If an unexpected prompt appears, please contact us at the email above and we will provide an alternative immediately.
 """
 
 [locales."en-us"]
@@ -29,21 +29,19 @@ website = "https://excelano.com/blick/"
 support = "https://excelano.com/support/?app=Blick&channel=App%20Store"
 privacy = "https://excelano.com/legal/#blick"
 description = """
-Blick shows what's next in your Microsoft 365 day on a single screen: your next meeting, the rest of today's calendar, your unread Outlook email, your Teams chats with new activity, and your current Teams presence. Refresh when you open the app or pull to refresh. RSVP to invitations from either the calendar card or the email row itself. Set your Teams presence and out-of-office without opening Teams. Triage unread email with bulk actions tuned for Focused inbox, Other inbox, meeting notices, mailing lists, and external senders. Reply to email or Teams chats without leaving the app.
+Blick shows what's next in your workday on a single screen: your next meeting, the rest of today's calendar, your unread email, your chats with new activity, and your current presence. Refresh when you open the app or pull to refresh. RSVP to invitations from either the calendar card or the email row itself. Set your presence and out-of-office in a tap. Triage unread email with bulk actions for meeting notices, mailing lists, and external senders. Reply to email or chats without leaving the app.
 
-Blick is built for people who use Microsoft 365 for work and want a quick status panel without launching Outlook, Teams, and Calendar separately. It uses the Microsoft Graph API for everything. The only network destinations it touches are Microsoft Graph and Microsoft identity endpoints. There is no analytics SDK, no third-party logger, no telemetry. Your data stays between you, your Apple devices, and Microsoft.
+Blick is built for people who want a quick status panel for work without opening separate mail, chat, and calendar apps. It connects your device directly to your own work account. There is no Blick server in between, no analytics SDK, no third-party logger, and no telemetry.
 
-Sign in with your work or school Microsoft 365 account and Blick is useful immediately. There is no separate account to create, no email list to join, and nothing Blick knows about you that Microsoft doesn't already know.
+Blick needs a work or school account that provides your email, calendar, and chat. Not every provider is supported, and personal accounts are not; https://excelano.com/blick/ says which accounts work. Some organizations require an administrator to approve an app before it can sign in. There is no separate Blick account to create and no email list to join.
 
-Work for more than one organization? Add each Microsoft 365 account, and Blick shows them as one day, every item tagged with its account and the view filterable to one. Setting your presence sets it on every account at once.
+Work for more than one organization? Add each account, and Blick shows them as one day, every item tagged with its account and the view filterable to one. Setting your presence sets it on every account at once.
 
-Blick meets you across your Apple devices. A Home Screen widget shows your next meeting and unread counts at a glance, with one-tap presence buttons. From Control Center you can set your Teams presence or toggle out-of-office without opening the app. On iPad, a split-view layout puts your day beside the message or meeting you're reading. On Apple Watch, a glance and four complication styles bring your next meeting, today's counts, and your presence to your wrist, and you can set your presence or out-of-office from the watch. Siri and Shortcuts answer your next meeting, your unread counts, your current presence, and a quick overview of your work day, and set your status by voice.
-
-Blick is an independent app, not affiliated with or endorsed by Microsoft Corporation. Microsoft, Outlook, Teams, and Microsoft 365 are trademarks of Microsoft Corporation.
+Blick meets you across your Apple devices. A Home Screen widget shows your next meeting and unread counts at a glance, with one-tap presence buttons. From Control Center you can set your presence or toggle out-of-office without opening the app. On iPad, a split-view layout puts your day beside the message or meeting you're reading. On Apple Watch, a glance and four complication styles bring your next meeting, today's counts, and your presence to your wrist, and you can set your presence or out-of-office from the watch. Siri and Shortcuts answer your next meeting, your unread counts, your current presence, and a quick overview of your work day, and set your status by voice.
 """
 
 [locales."en-us".apple]
-name = "Blick for Microsoft 365"
-subtitle = "Your workday at a glance"
-promotional-text = "Your Microsoft 365 day on iPhone, iPad, and Apple Watch: next meeting, unread email, Teams chats, presence. No analytics, no telemetry, no third-party SDKs."
-keywords = "outlook,agenda,meeting,rsvp,inbox,presence,status,reminder,calendar,email,teams,siri,shortcuts"
+name = "Blick: Workday at a Glance"
+subtitle = "Meetings, mail, chat, presence"
+promotional-text = "Your workday on iPhone, iPad, and Apple Watch: next meeting, unread email, chats, presence. No analytics, no telemetry, no Blick server in between."
+keywords = "agenda,rsvp,inbox,status,reminder,calendar,email,schedule,planner,siri,shortcuts,widget"

@@ -60,7 +60,7 @@ final class WatchSignIn {
                 throw WatchSignInError.message(value("error_description") ?? error)
             }
             guard let code = value(Field.code), let state = value(Field.state) else {
-                throw WatchSignInError.message("Microsoft returned no sign-in code.")
+                throw WatchSignInError.message("The sign-in returned no code.")
             }
             WCSession.default.transferUserInfo([
                 WatchSignInWire.stepKey: WatchSignInWire.Step.code,

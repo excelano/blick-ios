@@ -153,7 +153,7 @@ struct SettingsView: View {
         } header: {
             Text("Notifications")
         } footer: {
-            Text("Meeting reminders arrive 1 minute before each meeting; tap one to open it in Teams. New-message alerts arrive when iOS lets Blick refresh in the background, typically every 15 to 60 minutes and less often overnight or on low battery. Real-time delivery would need a server, and Blick has none.")
+            Text("Meeting reminders arrive 1 minute before each meeting; tap one to join it. New-message alerts arrive when iOS lets Blick refresh in the background, typically every 15 to 60 minutes and less often overnight or on low battery. Real-time delivery would need a server, and Blick has none.")
         }
     }
 
@@ -244,8 +244,8 @@ struct SettingsView: View {
     }
 
     private var workingHoursFooter: String {
-        let hours = workday.workingHours.map { "Your Outlook working hours: \($0.summary())." } ?? ""
-        return "\(hours) Blick shows you Offline outside them and releases it when they start, checking on each refresh, so a change can lag by up to an hour while Blick is closed. A status you pick yourself and a Focus both take precedence. Outlook reports its default hours for a mailbox that never set any, so check them in Outlook's calendar settings."
+        let hours = workday.workingHours.map { "Your working hours: \($0.summary())." } ?? ""
+        return "\(hours) Blick shows you Offline outside them and releases it when they start, checking on each refresh, so a change can lag by up to an hour while Blick is closed. A status you pick yourself and a Focus both take precedence. A mailbox that never set any reports default hours, so check them in your work calendar's settings."
             .trimmingCharacters(in: .whitespaces)
     }
 

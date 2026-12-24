@@ -448,7 +448,7 @@ struct ComposeView: View {
     private func replyContextText(_ reply: Mode.Reply) -> String {
         if channel != reply.source {
             // Cross-channel — only email→chat exists today.
-            return "New Teams chat with \(reply.senderName)"
+            return "New chat with \(reply.senderName)"
         }
         switch reply.source {
         case .email: return "Replying to \(reply.senderName)\(reply.emailReplyAllTail)"
@@ -475,7 +475,7 @@ struct ComposeView: View {
         if !ccText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { dropped.append("Cc") }
         if !bccText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { dropped.append("Bcc") }
         guard !dropped.isEmpty else { return nil }
-        return "\(listPhrase(dropped)) won't be sent in a Teams chat."
+        return "\(listPhrase(dropped)) won't be sent in a chat."
     }
 
     private var senderAccount: String? {
@@ -506,7 +506,7 @@ struct ComposeView: View {
         let who = offOrgAddresses
         guard !who.isEmpty else { return nil }
         let verb = who.count == 1 ? "isn't" : "aren't"
-        return "\(listPhrase(who)) \(verb) in your organization and may not be reachable on Teams."
+        return "\(listPhrase(who)) \(verb) in your organization and may not be reachable by chat."
     }
 
     /// "Subject" / "Subject and Cc" / "Subject, Cc, and Bcc".
@@ -722,7 +722,7 @@ struct ComposeView: View {
 
     private var attachmentNotice: String? {
         if !attachmentsAllowed && !attachments.isEmpty {
-            return "Attachments go only by email; a Teams chat sends the text alone."
+            return "Attachments go only by email; a chat sends the text alone."
         }
         if attachmentsOverLimit {
             let limit = ByteCountFormatter.string(fromByteCount: Int64(OutgoingAttachment.maxTotalBytes), countStyle: .file)
@@ -900,7 +900,7 @@ struct ComposeView: View {
     private func sendFailureMessage(_ error: Error) -> String {
         if let error = error as? WorkdayError { return error.localizedDescription }
         if channel == .chat, !offOrgAddresses.isEmpty {
-            return "Couldn't start the chat — \(listPhrase(offOrgAddresses)) may not be on Teams in your organization."
+            return "Couldn't start the chat — \(listPhrase(offOrgAddresses)) may not be reachable by chat from your organization."
         }
         return "Couldn't send: \(error.localizedDescription)"
     }

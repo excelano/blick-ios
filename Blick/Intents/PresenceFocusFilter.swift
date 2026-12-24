@@ -5,9 +5,9 @@ import AppIntents
 import BlickKit
 
 struct PresenceFocusFilter: SetFocusFilterIntent {
-    static var title: LocalizedStringResource = "Set Teams Presence"
+    static var title: LocalizedStringResource = "Set Work Presence"
     static var description = IntentDescription(
-        "Sets your Microsoft 365 presence while this Focus is on, and releases it when the Focus ends. A status you pick yourself in Blick still wins until it expires."
+        "Sets your work presence while this Focus is on, and releases it when the Focus ends. A status you pick yourself in Blick still wins until it expires."
     )
 
     @Parameter(title: "Presence")

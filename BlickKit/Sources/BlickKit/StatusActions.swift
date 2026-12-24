@@ -15,7 +15,7 @@ public enum StatusActionError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .applyFailed:
-            return "Couldn't update your Microsoft 365 status. Try again."
+            return "Couldn't update your status. Try again."
         }
     }
 }

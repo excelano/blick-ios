@@ -73,7 +73,7 @@ private func fromSnapshot(
 
 struct WatchSetPresenceIntent: AppIntent {
     static var title: LocalizedStringResource = "Set Presence"
-    static var description = IntentDescription("Set your Microsoft 365 presence, or reset it to automatic.")
+    static var description = IntentDescription("Set your presence, or reset it to automatic.")
     static var openAppWhenRun = false
 
     @Parameter(title: "Presence")
@@ -97,7 +97,7 @@ struct WatchSetPresenceIntent: AppIntent {
 
 struct WatchCurrentPresenceIntent: AppIntent {
     static var title: LocalizedStringResource = "Current Presence"
-    static var description = IntentDescription("Check your current Microsoft 365 presence.")
+    static var description = IntentDescription("Check your current presence.")
     static var openAppWhenRun = false
 
     @Dependency var receiver: WatchSessionReceiver
@@ -129,7 +129,7 @@ struct WatchNextMeetingIntent: AppIntent {
 
 struct WatchSetOutOfOfficeOnIntent: AppIntent {
     static var title: LocalizedStringResource = "Turn On Out of Office"
-    static var description = IntentDescription("Turn your Outlook automatic replies on.")
+    static var description = IntentDescription("Turn your automatic replies on.")
     static var openAppWhenRun = false
 
     @Dependency var receiver: WatchSessionReceiver
@@ -143,7 +143,7 @@ struct WatchSetOutOfOfficeOnIntent: AppIntent {
 
 struct WatchSetOutOfOfficeOffIntent: AppIntent {
     static var title: LocalizedStringResource = "Turn Off Out of Office"
-    static var description = IntentDescription("Turn your Outlook automatic replies off.")
+    static var description = IntentDescription("Turn your automatic replies off.")
     static var openAppWhenRun = false
 
     @Dependency var receiver: WatchSessionReceiver

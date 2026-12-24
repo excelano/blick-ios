@@ -52,7 +52,7 @@ struct LaterMeetingRow: View {
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(accessibilityLabel)
-                .accessibilityHint("Join meeting in Teams")
+                .accessibilityHint("Join meeting")
             } else {
                 content(accent: accent)
                     .accessibilityElement(children: .combine)

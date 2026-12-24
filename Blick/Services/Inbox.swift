@@ -1156,7 +1156,7 @@ final class Inbox {
                 // Microsoft didn't apply the request (tenant policy,
                 // Conditional Access, another client, or a state it won't
                 // honor). Surface it; don't claim success.
-                showTransient("Microsoft didn't apply that status.", kind: .info)
+                showTransient("Your account didn't apply that status.", kind: .info)
                 return false
             }
             return true
