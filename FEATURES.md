@@ -216,7 +216,7 @@ Because the app name "Blick" is a real noun, the `\(.applicationName)` token App
 ## Limits
 
 - Archive, move, and delete act on one message at a time.
-- The agenda runs from today through six days out; earlier meetings today are shown dimmed, and nothing before today is shown.
+- The agenda runs from today through six days out; earlier meetings today are shown dimmed, and nothing before today is shown. An event spanning several days is listed on each of them.
 - Tapping a new-message notification opens Blick, not the message itself.
 - A non-Teams meeting opens the calendar at large, via Teams, rather than the specific event.
 - Out of Office toggles on and off; the auto-reply message itself is edited in Outlook on the web.

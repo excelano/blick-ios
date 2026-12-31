@@ -71,13 +71,16 @@ struct AgendaView: View {
     }
 
     /// The agenda grouped into calendar days, each with its meetings in
-    /// start order. Days with nothing scheduled are omitted rather than
+    /// start order; a meeting is listed on every day it covers. Days with nothing scheduled are omitted rather than
     /// rendered empty — a week with two free days should be short, not
     /// padded with blanks.
     private var days: [AgendaDay] {
-        let calendar = Calendar.current
-        let grouped = Dictionary(grouping: workday.agendaMeetings) {
-            calendar.startOfDay(for: $0.start)
+        var grouped: [Date: [Meeting]] = [:]
+        for meeting in workday.agendaMeetings {
+            for day in daysCovered(from: meeting.start, to: meeting.end, today: clockTick,
+                                   count: Workday.agendaDayCount) {
+                grouped[day, default: []].append(meeting)
+            }
         }
         return grouped.keys.sorted().map { day in
             AgendaDay(date: day, meetings: grouped[day, default: []].sorted { $0.start < $1.start })
