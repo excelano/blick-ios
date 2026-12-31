@@ -902,6 +902,6 @@ struct ComposeView: View {
         if channel == .chat, !offOrgAddresses.isEmpty {
             return "Couldn't start the chat — \(listPhrase(offOrgAddresses)) may not be reachable by chat from your organization."
         }
-        return "Couldn't send: \(error.localizedDescription)"
+        return sendFailureText(error) ?? "Couldn't send: \(error.localizedDescription)"
     }
 }
