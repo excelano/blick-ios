@@ -332,7 +332,7 @@ final class GraphClient {
     /// `makeEmail` mapper reads must be requested here, so keeping one copy stops
     /// the unread / search / browse fetches from drifting (a missed field would
     /// decode as nil on just one screen).
-    private static let emailSelect = "id,subject,from,toRecipients,ccRecipients,bodyPreview,receivedDateTime,isRead,flag,inferenceClassification,internetMessageHeaders,microsoft.graph.eventMessage/meetingMessageType,microsoft.graph.eventMessage/startDateTime,microsoft.graph.eventMessage/endDateTime,microsoft.graph.eventMessage/isAllDay"
+    private static let emailSelect = "id,subject,sentDateTime,parentFolderId,from,toRecipients,ccRecipients,bodyPreview,receivedDateTime,isRead,flag,inferenceClassification,internetMessageHeaders,microsoft.graph.eventMessage/meetingMessageType,microsoft.graph.eventMessage/startDateTime,microsoft.graph.eventMessage/endDateTime,microsoft.graph.eventMessage/isAllDay"
 
     func unreadEmails(top: Int = 20) async throws -> (emails: [Email], totalCount: Int) {
         let data: GraphList<EmailResponse> = try await core.get(
@@ -399,6 +399,11 @@ final class GraphClient {
         case before(Date)
     }
 
+    func email(id: String) async throws -> Email {
+        let message: EmailResponse = try await core.get("/me/messages/\(id)", query: ["$select": Self.emailSelect])
+        return makeEmail(message)
+    }
+
     /// Map a Graph message envelope into our `Email` model. Shared by the
     /// unread fetch and search so the two never drift on how a message's
     /// fields (mailing-list detection, meeting-cast times, recipients) resolve.
@@ -427,7 +432,9 @@ final class GraphClient {
             meetingIsAllDay: isAllDay,
             isMailingList: isMailingList,
             toRecipients: toRecipients,
-            ccRecipients: ccRecipients
+            ccRecipients: ccRecipients,
+            sent: e.sentDateTime.flatMap(parseISO8601),
+            folderId: e.parentFolderId
         )
     }
 
@@ -453,6 +460,12 @@ final class GraphClient {
             body: MoveMessageBody(destinationId: destinationId)
         )
         return moved.id
+    }
+
+    /// One folder by its id or well-known name.
+    func mailFolder(id: String) async throws -> MailFolder {
+        let folder: MailFolderResponse = try await core.get("/me/mailFolders/\(id)", query: ["$select": "id,displayName"])
+        return MailFolder(id: folder.id, displayName: folder.displayName, depth: 0)
     }
 
     /// The user's mail folders, flattened to two levels (top-level plus one

@@ -13,6 +13,15 @@ import Foundation
 /// `Presence`, means the watch and phone can never say the same thing two
 /// different ways.
 public enum StatusSpeech {
+    /// What to say when some or all of a set of messages could not be changed.
+    public static func mailChangeFailure(failed: Int, of total: Int) -> String {
+        guard failed < total else {
+            return "Blick couldn't update \(total == 1 ? "that message" : "those messages")."
+        }
+        return "Blick updated \(total - failed) of \(total) messages. "
+            + "The other \(failed == 1 ? "one" : "\(failed)") couldn't be updated."
+    }
+
     /// "You have no Xs." / "You have 1 X." / "You have N Xs."
     public static func count(_ n: Int, singular: String, plural: String) -> String {
         switch n {

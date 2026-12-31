@@ -199,6 +199,7 @@ final class Inbox {
     @ObservationIgnored private var undoExpiryTask: Task<Void, Never>?
 
     @ObservationIgnored private var transientMessageExpiryTask: Task<Void, Never>?
+    @ObservationIgnored private var knownFolders: [String: MailFolder] = [:]
 
     /// Graph caps `$top` at 1000; 999 stays just under. Shared by the
     /// "show all" mode and by intent refreshes that need the full unread
@@ -1348,6 +1349,24 @@ final class Inbox {
         #if DEBUG
         if DemoMode.isActive { return }
         #endif
+        do {
+            let newId = try await fileEmail(email, to: destination)
+            setPendingUndo(UndoableBulkAction(summary: "\(verb) \"\(truncate(email.subject, maxLen: 30))\"") { [weak self] in
+                guard let self else { return }
+                await self.undoDispose(email, movedId: newId)
+            })
+        } catch {
+            showTransient("Couldn't \(verb.lowercased()) that message.", kind: .error)
+        }
+    }
+
+    /// The move itself, with no undo and no message on screen, for callers
+    /// that report the outcome themselves. Returns the message's new id.
+    @discardableResult
+    func fileEmail(_ email: Email, to destination: String) async throws -> String {
+        #if DEBUG
+        if DemoMode.isActive { return email.id }
+        #endif
         let removed: Int? = summary?.emails.firstIndex(where: { $0.id == email.id })
         if let idx = removed {
             summary?.emails.remove(at: idx)
@@ -1361,18 +1380,12 @@ final class Inbox {
             let newId = try await graphClient.moveMessage(id: email.id, toFolder: destination)
             await followReminder(of: email, to: newId)
             onChange?()
-            setPendingUndo(UndoableBulkAction(summary: "\(verb) \"\(truncate(email.subject, maxLen: 30))\"") { [weak self] in
-                guard let self else { return }
-                await self.undoDispose(email, movedId: newId)
-            })
+            return newId
         } catch {
-            logger.error("disposeEmail(\(destination, privacy: .public)) failed: \(error.localizedDescription, privacy: .public)")
-            #if DEBUG
-            print("CHECKIN-DEBUG disposeEmail(\(destination)) failed: \(error.localizedDescription)")
-            #endif
-            restoreEmailToGlance(email)
+            logger.error("fileEmail(\(destination, privacy: .public)) failed: \(error.localizedDescription, privacy: .public)")
+            if removed != nil { restoreEmailToGlance(email) }
             onChange?()
-            showTransient("Couldn't \(verb.lowercased()) that message.", kind: .error)
+            throw error
         }
     }
 
@@ -1417,6 +1430,31 @@ final class Inbox {
         if !email.isRead {
             adjustUnreadEmails(by: 1)
         }
+    }
+
+    /// One message by id, whether or not it is on the glance. Nil when Graph no
+    /// longer holds it under that id, as after a move.
+    func email(withId id: String) async throws -> Email? {
+        #if DEBUG
+        if DemoMode.isActive { return DemoData.day(for: accountID).browseEmails.first { $0.id == id } }
+        #endif
+        do {
+            return try await graphClient.email(id: id)
+        } catch let error as GraphError where error.isNotFound {
+            return nil
+        }
+    }
+
+    /// A folder by its id or well-known name, remembered for the life of the
+    /// process because a set of messages names the same few folders.
+    func mailFolder(_ id: String) async throws -> MailFolder {
+        if let known = knownFolders[id] { return known }
+        #if DEBUG
+        if DemoMode.isActive { return MailFolder(id: id, displayName: "Inbox", depth: 0) }
+        #endif
+        let folder = try await graphClient.mailFolder(id: id)
+        knownFolders[id] = folder
+        return folder
     }
 
     /// The folder list backing the Move picker. Transient — the caller owns

@@ -92,6 +92,8 @@ struct EmailResponse: Decodable {
     let endDateTime: DateTimeResponse?
     let isAllDay: Bool?
     let internetMessageHeaders: [InternetMessageHeader]?
+    let sentDateTime: String?
+    let parentFolderId: String?
 }
 
 struct InternetMessageHeader: Decodable {

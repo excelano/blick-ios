@@ -16,7 +16,7 @@ struct Recipient: Hashable {
 }
 
 struct Email: Identifiable {
-    let id: String
+    private(set) var id: String
     let subject: String
     let from: String
     /// SMTP address of the sender. Surfaced for per-sender bulk actions
@@ -30,9 +30,9 @@ struct Email: Identifiable {
     /// Graph `isRead`. Always false in the unread summary (that fetch filters
     /// on it); meaningful in the full inbox browse and search results, which
     /// carry read and unread messages side by side.
-    let isRead: Bool
+    private(set) var isRead: Bool
     /// Mirrors Graph `flag.flagStatus == "flagged"`.
-    let isFlagged: Bool
+    private(set) var isFlagged: Bool
     /// Graph's `inferenceClassification`: "focused" or "other". Drives the
     /// "Mark N in Other" bulk action.
     let inferenceClassification: String?
@@ -60,6 +60,9 @@ struct Email: Identifiable {
     let toRecipients: [Recipient]
     /// `ccRecipients` from Graph. Same filter applies in the UI.
     let ccRecipients: [Recipient]
+    /// Nil in sample data; Graph gives both on every fetched message.
+    let sent: Date?
+    let folderId: String?
 
     init(id: String,
          subject: String,
@@ -76,7 +79,9 @@ struct Email: Identifiable {
          meetingIsAllDay: Bool = false,
          isMailingList: Bool = false,
          toRecipients: [Recipient] = [],
-         ccRecipients: [Recipient] = []) {
+         ccRecipients: [Recipient] = [],
+         sent: Date? = nil,
+         folderId: String? = nil) {
         self.id = id
         self.subject = subject
         self.from = from
@@ -93,20 +98,14 @@ struct Email: Identifiable {
         self.isMailingList = isMailingList
         self.toRecipients = toRecipients
         self.ccRecipients = ccRecipients
+        self.sent = sent
+        self.folderId = folderId
     }
 
     func with(isFlagged: Bool) -> Email {
-        Email(id: id, subject: subject, from: from,
-              fromAddress: fromAddress, preview: preview,
-              received: received, isRead: isRead, isFlagged: isFlagged,
-              inferenceClassification: inferenceClassification,
-              meetingMessageType: meetingMessageType,
-              meetingStart: meetingStart,
-              meetingEnd: meetingEnd,
-              meetingIsAllDay: meetingIsAllDay,
-              isMailingList: isMailingList,
-              toRecipients: toRecipients,
-              ccRecipients: ccRecipients)
+        var copy = self
+        copy.isFlagged = isFlagged
+        return copy
     }
 
     /// Graph re-creates a message every time it moves folders, so a message
@@ -114,31 +113,15 @@ struct Email: Identifiable {
     /// follow it, or every later action on that row targets an id that no
     /// longer resolves.
     func with(id: String) -> Email {
-        Email(id: id, subject: subject, from: from,
-              fromAddress: fromAddress, preview: preview,
-              received: received, isRead: isRead, isFlagged: isFlagged,
-              inferenceClassification: inferenceClassification,
-              meetingMessageType: meetingMessageType,
-              meetingStart: meetingStart,
-              meetingEnd: meetingEnd,
-              meetingIsAllDay: meetingIsAllDay,
-              isMailingList: isMailingList,
-              toRecipients: toRecipients,
-              ccRecipients: ccRecipients)
+        var copy = self
+        copy.id = id
+        return copy
     }
 
     func with(isRead: Bool) -> Email {
-        Email(id: id, subject: subject, from: from,
-              fromAddress: fromAddress, preview: preview,
-              received: received, isRead: isRead, isFlagged: isFlagged,
-              inferenceClassification: inferenceClassification,
-              meetingMessageType: meetingMessageType,
-              meetingStart: meetingStart,
-              meetingEnd: meetingEnd,
-              meetingIsAllDay: meetingIsAllDay,
-              isMailingList: isMailingList,
-              toRecipients: toRecipients,
-              ccRecipients: ccRecipients)
+        var copy = self
+        copy.isRead = isRead
+        return copy
     }
 }
 

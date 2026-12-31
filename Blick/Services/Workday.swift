@@ -121,7 +121,7 @@ final class Workday {
         accounts.accounts.filter { accounts.sessions[$0.id]?.needsSignIn ?? true }
     }
 
-    private var openInboxes: [(account: Account, inbox: Inbox)] {
+    var openInboxes: [(account: Account, inbox: Inbox)] {
         accounts.accounts.compactMap { account in
             inboxes[account.id].map { (account: account, inbox: $0) }
         }

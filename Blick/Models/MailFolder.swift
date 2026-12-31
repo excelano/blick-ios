@@ -23,6 +23,7 @@ struct MailFolder: Identifiable, Hashable {
 enum WellKnownFolder {
     static let inbox = "inbox"
     static let archive = "archive"
+    static let junk = "junkemail"
     /// Where Graph's own `DELETE /me/messages/{id}` puts a message. Blick
     /// moves messages here explicitly instead of calling DELETE, because
     /// `/move` returns the relocated message and DELETE returns nothing —
