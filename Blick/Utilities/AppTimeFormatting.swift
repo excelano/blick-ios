@@ -66,9 +66,10 @@ func formatMeetingTime(_ date: Date) -> String {
 /// "Today at 3:00 PM – 4:00 PM", "May 26 at 2:00 PM – 3:00 PM".
 /// Meetings that cross midnight render the end as just the time of
 /// day (no date hint); rare enough that the slight ambiguity beats
-/// the layout cost of repeating the date.
-func formatMeetingTime(_ start: Date, end: Date) -> String {
-    "\(formatMeetingTime(start)) – \(formatTimeOfDay(end))"
+/// the layout cost of repeating the date. An all-day event names its days
+/// instead: "Today, all day".
+func formatMeetingTime(_ start: Date, end: Date, isAllDay: Bool) -> String {
+    isAllDay ? allDayText(from: start, to: end) : "\(formatMeetingTime(start)) – \(formatTimeOfDay(end))"
 }
 
 func truncate(_ s: String, maxLen: Int) -> String {

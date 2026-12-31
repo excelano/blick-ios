@@ -49,6 +49,7 @@ struct Email: Identifiable {
     let meetingStart: Date?
     /// End of the referenced meeting. Same provenance as `meetingStart`.
     let meetingEnd: Date?
+    let meetingIsAllDay: Bool
     /// True when the message has an RFC 2369 `List-Unsubscribe` header —
     /// the standard signal that a message came from a mailing list.
     /// Derived in GraphClient from `internetMessageHeaders`.
@@ -72,6 +73,7 @@ struct Email: Identifiable {
          meetingMessageType: String? = nil,
          meetingStart: Date? = nil,
          meetingEnd: Date? = nil,
+         meetingIsAllDay: Bool = false,
          isMailingList: Bool = false,
          toRecipients: [Recipient] = [],
          ccRecipients: [Recipient] = []) {
@@ -87,6 +89,7 @@ struct Email: Identifiable {
         self.meetingMessageType = meetingMessageType
         self.meetingStart = meetingStart
         self.meetingEnd = meetingEnd
+        self.meetingIsAllDay = meetingIsAllDay
         self.isMailingList = isMailingList
         self.toRecipients = toRecipients
         self.ccRecipients = ccRecipients
@@ -100,6 +103,7 @@ struct Email: Identifiable {
               meetingMessageType: meetingMessageType,
               meetingStart: meetingStart,
               meetingEnd: meetingEnd,
+              meetingIsAllDay: meetingIsAllDay,
               isMailingList: isMailingList,
               toRecipients: toRecipients,
               ccRecipients: ccRecipients)
@@ -117,6 +121,7 @@ struct Email: Identifiable {
               meetingMessageType: meetingMessageType,
               meetingStart: meetingStart,
               meetingEnd: meetingEnd,
+              meetingIsAllDay: meetingIsAllDay,
               isMailingList: isMailingList,
               toRecipients: toRecipients,
               ccRecipients: ccRecipients)
@@ -130,6 +135,7 @@ struct Email: Identifiable {
               meetingMessageType: meetingMessageType,
               meetingStart: meetingStart,
               meetingEnd: meetingEnd,
+              meetingIsAllDay: meetingIsAllDay,
               isMailingList: isMailingList,
               toRecipients: toRecipients,
               ccRecipients: ccRecipients)

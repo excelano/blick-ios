@@ -153,7 +153,7 @@ struct EmailRow: View {
         HStack(spacing: 6) {
             Image(systemName: "calendar")
                 .font(.footnote)
-            Text(formatMeetingTime(start, end: end))
+            Text(formatMeetingTime(start, end: end, isAllDay: email.meetingIsAllDay))
                 .font(.footnote)
             Spacer(minLength: 8)
             if let label = matchingMeeting?.responseStatus.displayLabel {

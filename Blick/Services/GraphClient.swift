@@ -332,7 +332,7 @@ final class GraphClient {
     /// `makeEmail` mapper reads must be requested here, so keeping one copy stops
     /// the unread / search / browse fetches from drifting (a missed field would
     /// decode as nil on just one screen).
-    private static let emailSelect = "id,subject,from,toRecipients,ccRecipients,bodyPreview,receivedDateTime,isRead,flag,inferenceClassification,internetMessageHeaders,microsoft.graph.eventMessage/meetingMessageType,microsoft.graph.eventMessage/startDateTime,microsoft.graph.eventMessage/endDateTime"
+    private static let emailSelect = "id,subject,from,toRecipients,ccRecipients,bodyPreview,receivedDateTime,isRead,flag,inferenceClassification,internetMessageHeaders,microsoft.graph.eventMessage/meetingMessageType,microsoft.graph.eventMessage/startDateTime,microsoft.graph.eventMessage/endDateTime,microsoft.graph.eventMessage/isAllDay"
 
     func unreadEmails(top: Int = 20) async throws -> (emails: [Email], totalCount: Int) {
         let data: GraphList<EmailResponse> = try await core.get(
@@ -406,8 +406,9 @@ final class GraphClient {
         let isMailingList = (e.internetMessageHeaders ?? []).contains { h in
             h.name.caseInsensitiveCompare("List-Unsubscribe") == .orderedSame
         }
-        let meetingStart = e.startDateTime.map { parseGraphDate($0.dateTime, timeZone: $0.timeZone) }
-        let meetingEnd = e.endDateTime.map { parseGraphDate($0.dateTime, timeZone: $0.timeZone) }
+        let isAllDay = e.isAllDay ?? false
+        let meetingStart = e.startDateTime.map { parseGraphDate($0.dateTime, timeZone: $0.timeZone, isAllDay: isAllDay) }
+        let meetingEnd = e.endDateTime.map { parseGraphDate($0.dateTime, timeZone: $0.timeZone, isAllDay: isAllDay) }
         let toRecipients = (e.toRecipients ?? []).compactMap(Self.makeRecipient)
         let ccRecipients = (e.ccRecipients ?? []).compactMap(Self.makeRecipient)
         return Email(
@@ -423,6 +424,7 @@ final class GraphClient {
             meetingMessageType: e.meetingMessageType,
             meetingStart: meetingStart,
             meetingEnd: meetingEnd,
+            meetingIsAllDay: isAllDay,
             isMailingList: isMailingList,
             toRecipients: toRecipients,
             ccRecipients: ccRecipients

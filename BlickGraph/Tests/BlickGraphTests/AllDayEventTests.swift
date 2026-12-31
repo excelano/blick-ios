@@ -23,17 +23,6 @@ struct AllDayEventTests {
         #expect(start == calendar.date(from: DateComponents(year: 2026, month: 11, day: 26)))
     }
 
-    @Test(arguments: zones)
-    func anInvitationMatchesItsAllDayEvent(zone: String) {
-        let calendar = Self.calendar(zone)
-        let start = calendar.date(from: DateComponents(year: 2026, month: 11, day: 26))!
-        let sent = parseGraphDate("2026-11-26T00:00:00.0000000", timeZone: "UTC")
-        #expect(invitationStarts(at: start, isAllDay: true, invitationStart: sent, calendar: calendar))
-        #expect(!invitationStarts(at: start, isAllDay: true, invitationStart: sent.addingTimeInterval(86_400),
-                                  calendar: calendar))
-        #expect(!invitationStarts(at: start, isAllDay: false, invitationStart: sent, calendar: calendar))
-    }
-
     @Test func theSnapshotLeavesOutAllDayEvents() async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [CalendarStub.self]

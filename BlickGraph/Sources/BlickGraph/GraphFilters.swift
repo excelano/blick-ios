@@ -69,14 +69,3 @@ public func todayMeetingWindow(now: Date = Date(), calendar: Calendar = .current
 public func isTodaysMeeting(isCancelled: Bool?, response: String?, isAllDay: Bool?) -> Bool {
     !(isAllDay ?? false) && isAttendableMeeting(isCancelled: isCancelled, response: response)
 }
-
-/// Whether an invitation's start is `meetingStart`, to within a minute. An
-/// invitation gives an all-day event's start as midnight UTC on its date.
-public func invitationStarts(at meetingStart: Date, isAllDay: Bool, invitationStart: Date,
-                             calendar: Calendar = .current) -> Bool {
-    var expected = meetingStart
-    if isAllDay {
-        expected += TimeInterval(calendar.timeZone.secondsFromGMT(for: meetingStart))
-    }
-    return abs(expected.timeIntervalSince(invitationStart)) < 60
-}

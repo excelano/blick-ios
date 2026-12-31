@@ -3,7 +3,6 @@
 // Author: David M. Anderson
 // Built with AI assistance (Claude, Anthropic)
 
-import BlickGraph
 import Foundation
 
 struct Meeting: Identifiable {
@@ -112,7 +111,7 @@ extension Meeting {
         guard subjectMatch else { return false }
 
         if let emailStart = email.meetingStart {
-            return invitationStarts(at: start, isAllDay: isAllDay, invitationStart: emailStart)
+            return abs(start.timeIntervalSince(emailStart)) < 60
         }
         return true
     }

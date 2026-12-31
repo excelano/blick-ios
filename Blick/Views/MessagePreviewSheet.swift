@@ -235,7 +235,7 @@ struct MessagePreviewSheet: View {
         if webViewActive, let content = emailContent {
             VStack(alignment: .leading, spacing: 12) {
                 if let invite = inviteData {
-                    meetingInfoRow(start: invite.start, end: invite.end)
+                    meetingInfoRow(start: invite.start, end: invite.end, isAllDay: invite.isAllDay)
                         .padding(.horizontal, 16)
                         .padding(.top, 12)
                 }
@@ -252,7 +252,7 @@ struct MessagePreviewSheet: View {
                     // itself when `matchingMeeting` is nil or has no
                     // conflict.
                     if let invite = inviteData {
-                        meetingInfoRow(start: invite.start, end: invite.end)
+                        meetingInfoRow(start: invite.start, end: invite.end, isAllDay: invite.isAllDay)
                     }
                     bodyText
                 }
@@ -308,12 +308,12 @@ struct MessagePreviewSheet: View {
     /// chrome from the email itself: start/end always come from the
     /// `eventMessage` cast fields, so they're available on every
     /// invite — not gated on having a matching Meeting.
-    private var inviteData: (start: Date, end: Date)? {
+    private var inviteData: (start: Date, end: Date, isAllDay: Bool)? {
         guard case .email(let email) = target.kind,
               email.isInvite,
               let start = email.meetingStart,
               let end = email.meetingEnd else { return nil }
-        return (start, end)
+        return (start, end, email.meetingIsAllDay)
     }
 
     /// Date + time on its own line, conflict warning (when applicable)
@@ -323,12 +323,12 @@ struct MessagePreviewSheet: View {
     /// conflict line requires `matchingMeeting` (only meetings the
     /// matcher resolved carry overlap info).
     @ViewBuilder
-    private func meetingInfoRow(start: Date, end: Date) -> some View {
+    private func meetingInfoRow(start: Date, end: Date, isAllDay: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: "calendar")
                     .font(.footnote)
-                Text(formatMeetingTime(start, end: end))
+                Text(formatMeetingTime(start, end: end, isAllDay: isAllDay))
                     .font(.footnote)
             }
             .foregroundStyle(Brand.textMuted)

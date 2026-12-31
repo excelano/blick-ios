@@ -90,6 +90,7 @@ struct EmailResponse: Decodable {
     /// invitation/cancellation/response messages; nil otherwise.
     let startDateTime: DateTimeResponse?
     let endDateTime: DateTimeResponse?
+    let isAllDay: Bool?
     let internetMessageHeaders: [InternetMessageHeader]?
 }
 
