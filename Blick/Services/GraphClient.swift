@@ -87,13 +87,16 @@ final class GraphClient {
             "endDateTime": formatter.string(from: window.end),
             "$top": "10",
             "$orderby": "start/dateTime",
-            "$select": "id,subject,organizer,start,end,onlineMeeting,responseStatus,isCancelled,iCalUId"
+            "$select": "id,subject,organizer,start,end,onlineMeeting,responseStatus,isCancelled,isAllDay,iCalUId"
         ])
 
-        // `isAttendableMeeting` (BlickGraph) skips cancelled and declined
+        // `isTodaysMeeting` (BlickGraph) skips cancelled, declined and all-day
         // events; shared with the widget/watch snapshot so both agree.
         let attendable = data.value
-            .filter { isAttendableMeeting(isCancelled: $0.isCancelled, response: $0.responseStatus?.response) }
+            .filter {
+                isTodaysMeeting(isCancelled: $0.isCancelled, response: $0.responseStatus?.response,
+                                isAllDay: $0.isAllDay)
+            }
             .map { e -> (event: CalendarEventResponse, start: Date, end: Date) in
                 (e,
                  parseGraphDate(e.start.dateTime, timeZone: e.start.timeZone),
@@ -143,25 +146,28 @@ final class GraphClient {
             "endDateTime": formatter.string(from: end),
             "$top": "100",
             "$orderby": "start/dateTime",
-            "$select": "id,subject,organizer,start,end,onlineMeeting,responseStatus,isCancelled,iCalUId"
+            "$select": "id,subject,organizer,start,end,onlineMeeting,responseStatus,isCancelled,isAllDay,iCalUId"
         ])
 
         return data.value
             .filter { isAttendableMeeting(isCancelled: $0.isCancelled, response: $0.responseStatus?.response) }
             .map { e in
-                Meeting(
+                let isAllDay = e.isAllDay ?? false
+                return Meeting(
                     id: e.id,
                     subject: e.subject,
                     organizer: e.organizer.emailAddress.name,
                     organizerEmail: e.organizer.emailAddress.address,
-                    start: parseGraphDate(e.start.dateTime, timeZone: e.start.timeZone),
-                    end: parseGraphDate(e.end.dateTime, timeZone: e.end.timeZone),
+                    start: parseGraphDate(e.start.dateTime, timeZone: e.start.timeZone, isAllDay: isAllDay),
+                    end: parseGraphDate(e.end.dateTime, timeZone: e.end.timeZone, isAllDay: isAllDay),
                     joinUrl: e.onlineMeeting?.joinUrl,
                     responseStatus: MeetingResponse(rawValue: e.responseStatus?.response ?? "") ?? .none,
                     hasConflict: false,
-                    iCalUId: e.iCalUId
+                    iCalUId: e.iCalUId,
+                    isAllDay: isAllDay
                 )
             }
+            .filter { !$0.isAllDay || ($0.start < end && start < $0.end) }
     }
 
     /// DELETE an event. For invitation/personal events this removes it

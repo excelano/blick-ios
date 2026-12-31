@@ -42,7 +42,7 @@ struct LaterMeetingRow: View {
         // started, the calendar icon and time tint orange. SummaryView
         // re-renders this list every 30 seconds via its clockTick, so
         // the recolor takes effect without a refresh.
-        let live = !isPast && meetingIsLive(start: meeting.start, referenceDate: Date())
+        let live = !isPast && !meeting.isAllDay && meetingIsLive(start: meeting.start, referenceDate: Date())
         let accent = live ? Color.orange : Brand.accent
         return HStack(spacing: 12) {
             if isJoinable {
@@ -92,7 +92,13 @@ struct LaterMeetingRow: View {
             Image(systemName: "calendar")
                 .foregroundStyle(accent)
                 .frame(width: 20)
-            MeetingTimeLabel(start: meeting.start, end: meeting.end, color: accent)
+            if meeting.isAllDay {
+                Text("All day")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(accent)
+            } else {
+                MeetingTimeLabel(start: meeting.start, end: meeting.end, color: accent)
+            }
             Text(meeting.subject)
                 .font(.body)
                 .foregroundStyle(.white)
@@ -106,7 +112,9 @@ struct LaterMeetingRow: View {
     }
 
     private var accessibilityLabel: String {
-        let base = "\(meetingTimeSpeech(start: meeting.start, end: meeting.end, clock: solarClock)): \(meeting.subject)"
+        let time = meeting.isAllDay
+            ? "All day" : meetingTimeSpeech(start: meeting.start, end: meeting.end, clock: solarClock)
+        let base = "\(time): \(meeting.subject)"
         return needsReply ? "\(base). Needs reply" : base
     }
 }

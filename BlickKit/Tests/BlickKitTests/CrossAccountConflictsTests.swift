@@ -11,11 +11,12 @@ struct CrossAccountConflictsTests {
     private let base = Date(timeIntervalSince1970: 1_800_000_000)
 
     private func meeting(_ account: String, _ id: String, from: Int, to: Int,
-                         iCalUId: String? = nil, declined: Bool = false) -> ConflictCandidate {
+                         iCalUId: String? = nil, declined: Bool = false,
+                         allDay: Bool = false) -> ConflictCandidate {
         ConflictCandidate(account: account, id: id, iCalUId: iCalUId,
                           start: base.addingTimeInterval(Double(from) * 60),
                           end: base.addingTimeInterval(Double(to) * 60),
-                          isDeclined: declined)
+                          isDeclined: declined, isAllDay: allDay)
     }
 
     @Test func crossAccountOverlapConflicts() {
@@ -41,6 +42,13 @@ struct CrossAccountConflictsTests {
         let a = meeting("a", "1", from: 0, to: 60, declined: true)
         let b = meeting("b", "2", from: 0, to: 60)
         #expect(CrossAccountConflicts.conflicting([a, b]).isEmpty)
+    }
+
+    @Test func allDayNeverConflicts() {
+        let holiday = meeting("a", "1", from: 0, to: 1440, allDay: true)
+        let other = meeting("b", "2", from: 0, to: 1440, allDay: true)
+        let standup = meeting("a", "3", from: 540, to: 570)
+        #expect(CrossAccountConflicts.conflicting([holiday, other, standup]).isEmpty)
     }
 
     @Test func touchingMeetingsDoNotConflict() {

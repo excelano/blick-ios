@@ -12,14 +12,17 @@ public struct ConflictCandidate: Hashable, Sendable {
     public let start: Date
     public let end: Date
     public let isDeclined: Bool
+    public let isAllDay: Bool
 
-    public init(account: String, id: String, iCalUId: String?, start: Date, end: Date, isDeclined: Bool) {
+    public init(account: String, id: String, iCalUId: String?, start: Date, end: Date, isDeclined: Bool,
+                isAllDay: Bool = false) {
         self.account = account
         self.id = id
         self.iCalUId = iCalUId
         self.start = start
         self.end = end
         self.isDeclined = isDeclined
+        self.isAllDay = isAllDay
     }
 
     fileprivate func isSameMeeting(as other: ConflictCandidate) -> Bool {
@@ -30,6 +33,7 @@ public struct ConflictCandidate: Hashable, Sendable {
 
     fileprivate func conflicts(with other: ConflictCandidate) -> Bool {
         !isDeclined && !other.isDeclined
+            && !isAllDay && !other.isAllDay
             && start < other.end && other.start < end
             && !isSameMeeting(as: other)
     }

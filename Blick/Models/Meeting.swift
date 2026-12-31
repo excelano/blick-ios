@@ -3,6 +3,7 @@
 // Author: David M. Anderson
 // Built with AI assistance (Claude, Anthropic)
 
+import BlickGraph
 import Foundation
 
 struct Meeting: Identifiable {
@@ -28,6 +29,8 @@ struct Meeting: Identifiable {
     /// MAPI property. Lets us join an invite email to its event without
     /// fuzzy subject/time matching. Nil only when Graph omits the field.
     let iCalUId: String?
+    /// Runs from midnight to midnight here, and conflicts with nothing.
+    var isAllDay = false
 
     func with(responseStatus: MeetingResponse) -> Meeting {
         Meeting(id: id,
@@ -39,7 +42,8 @@ struct Meeting: Identifiable {
                 joinUrl: joinUrl,
                 responseStatus: responseStatus,
                 hasConflict: hasConflict,
-                iCalUId: iCalUId)
+                iCalUId: iCalUId,
+                isAllDay: isAllDay)
     }
 
     func with(hasConflict: Bool) -> Meeting {
@@ -52,11 +56,16 @@ struct Meeting: Identifiable {
                 joinUrl: joinUrl,
                 responseStatus: responseStatus,
                 hasConflict: hasConflict,
-                iCalUId: iCalUId)
+                iCalUId: iCalUId,
+                isAllDay: isAllDay)
     }
 }
 
 extension Meeting {
+    func overlaps(_ other: Meeting) -> Bool {
+        !isAllDay && !other.isAllDay && start < other.end && other.start < end
+    }
+
     /// True when `email` refers to this meeting. Canonical predicate
     /// used everywhere that has to bridge email ↔ meeting (the row's
     /// invitation lookup, the invite-cache builder, the post-RSVP
@@ -103,7 +112,7 @@ extension Meeting {
         guard subjectMatch else { return false }
 
         if let emailStart = email.meetingStart {
-            return abs(start.timeIntervalSince(emailStart)) < 60
+            return invitationStarts(at: start, isAllDay: isAllDay, invitationStart: emailStart)
         }
         return true
     }

@@ -207,10 +207,15 @@ public func parseISO8601(_ dateString: String) -> Date? {
 /// Parse the naive-datetime-plus-separate-timezone form Graph uses for
 /// calendar event start/end. Falls back to now (logged) on a malformed
 /// string so a bad date renders at the wrong time rather than crashing.
-public func parseGraphDate(_ dateString: String, timeZone: String) -> Date {
+///
+/// Graph gives an all-day event's dates as midnight UTC whatever the
+/// mailbox's zone, so for those the date is kept and not converted: the
+/// result is that date's midnight in `calendar`.
+public func parseGraphDate(_ dateString: String, timeZone: String, isAllDay: Bool = false,
+                           calendar: Calendar = .current) -> Date {
     let formatter = DateFormatter()
     formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSSSSS"
-    formatter.timeZone = TimeZone(identifier: timeZone) ?? .current
+    formatter.timeZone = isAllDay ? calendar.timeZone : TimeZone(identifier: timeZone) ?? .current
     if let date = formatter.date(from: dateString) { return date }
     Logger(subsystem: "com.excelano.checkin", category: "graph-core")
         .error("parseGraphDate failed: '\(dateString, privacy: .public)' tz='\(timeZone, privacy: .public)'")

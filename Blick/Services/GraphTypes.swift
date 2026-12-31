@@ -26,6 +26,7 @@ struct CalendarEventResponse: Decodable {
     let onlineMeeting: OnlineMeetingResponse?
     let responseStatus: EventResponseStatus?
     let isCancelled: Bool?
+    let isAllDay: Bool?
     /// Universal meeting identifier — Graph's hex-encoded form of the
     /// underlying MAPI `PidLidGlobalObjectId`. Same value on the
     /// corresponding invitation eventMessage, so it's the deterministic

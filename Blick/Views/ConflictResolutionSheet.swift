@@ -81,7 +81,7 @@ struct ConflictResolutionSheet: View {
             // for actual time overlap.
             for candidate in workday.allKnownMeetings {
                 guard candidate.id != primary.id else { continue }
-                guard candidate.start < primary.end, primary.start < candidate.end else { continue }
+                guard candidate.overlaps(primary) else { continue }
                 ids.append(candidate.id)
             }
         }

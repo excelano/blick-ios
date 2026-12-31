@@ -349,7 +349,8 @@ final class Workday {
         let candidates = scope.flatMap { inbox in
             inbox.allKnownMeetings.map {
                 ConflictCandidate(account: inbox.accountID, id: $0.id, iCalUId: $0.iCalUId,
-                                  start: $0.start, end: $0.end, isDeclined: $0.responseStatus == .declined)
+                                  start: $0.start, end: $0.end, isDeclined: $0.responseStatus == .declined,
+                                  isAllDay: $0.isAllDay)
             }
         }
         return Set(CrossAccountConflicts.conflicting(candidates).map { Self.meetingKey($0.account, $0.id) })
@@ -589,7 +590,7 @@ final class Workday {
                 continue
             }
             let label = labeled ? accounts.label(for: entry.account.id) : nil
-            meetings += found.filter { $0.start >= fire }.map { .init(subject: $0.subject, start: $0.start, label: label) }
+            meetings += found.filter { !$0.isAllDay && $0.start >= fire }.map { .init(subject: $0.subject, start: $0.start, label: label) }
         }
         let brief = DailyBrief.compose(
             meetings: meetings,

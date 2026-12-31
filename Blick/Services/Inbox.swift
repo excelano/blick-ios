@@ -979,8 +979,7 @@ final class Inbox {
         return all.contains { other in
             other.id != m.id
                 && other.responseStatus != .declined
-                && other.start < m.end
-                && m.start < other.end
+                && other.overlaps(m)
         }
     }
 

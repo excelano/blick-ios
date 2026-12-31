@@ -43,11 +43,11 @@ public extension GraphCore {
     }
 
     /// Attendable meetings remaining today in chronological order, mirroring
-    /// `GraphClient.todaysMeetings`'s window and filters (skip cancelled and
-    /// declined). Returns enough info to populate both the "next meeting"
-    /// slot and the "later today" tail, with end times so consumers can
+    /// `GraphClient.todaysMeetings`'s window and filters (skip cancelled,
+    /// declined and all-day events). Returns enough info to populate both the
+    /// "next meeting" slot and the "later today" tail, with end times so consumers can
     /// advance through the list as meetings pass.
-    private func fetchTodayMeetings() async throws -> [BlickKit.SnapshotMeeting] {
+    internal func fetchTodayMeetings() async throws -> [BlickKit.SnapshotMeeting] {
         let window = todayMeetingWindow()
         let formatter = ISO8601DateFormatter()
 
@@ -56,11 +56,14 @@ public extension GraphCore {
             "endDateTime": formatter.string(from: window.end),
             "$top": "10",
             "$orderby": "start/dateTime",
-            "$select": "subject,organizer,start,end,onlineMeeting,responseStatus,isCancelled"
+            "$select": "subject,organizer,start,end,onlineMeeting,responseStatus,isCancelled,isAllDay"
         ])
 
         return data.value
-            .filter { isAttendableMeeting(isCancelled: $0.isCancelled, response: $0.responseStatus?.response) }
+            .filter {
+                isTodaysMeeting(isCancelled: $0.isCancelled, response: $0.responseStatus?.response,
+                                isAllDay: $0.isAllDay)
+            }
             .map { event -> BlickKit.SnapshotMeeting in
                 BlickKit.SnapshotMeeting(
                     subject: event.subject,
@@ -134,6 +137,7 @@ struct SnapshotEvent: Decodable {
     let onlineMeeting: SnapshotOnlineMeeting?
     let responseStatus: SnapshotResponseStatus?
     let isCancelled: Bool?
+    let isAllDay: Bool?
 }
 
 struct SnapshotOrganizer: Decodable {
