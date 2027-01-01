@@ -85,6 +85,17 @@ struct MailboxEntity: AppEntity {
     }
 }
 
+@AppEnum(schema: .mail.category)
+enum MailCategory: String, AppEnum {
+    case focused
+    case other
+
+    static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
+        .focused: "Focused",
+        .other: "Other"
+    ]
+}
+
 @AppEntity(schema: .mail.message)
 struct MailMessageEntity: AppEntity {
     static let defaultQuery = MailMessageQuery()
@@ -102,6 +113,7 @@ struct MailMessageEntity: AppEntity {
     var isRead: Bool
     var isJunk: Bool
     var isFlagged: Bool
+    var category: MailCategory?
     var account: MailAccountEntity
     var mailbox: MailboxEntity
 
@@ -126,6 +138,7 @@ struct MailMessageEntity: AppEntity {
         isRead = email.isRead
         self.isJunk = isJunk
         isFlagged = email.isFlagged
+        category = email.inferenceClassification.flatMap(MailCategory.init)
         self.account = MailAccountEntity(account)
         mailbox = MailboxEntity(folder, of: account)
     }
