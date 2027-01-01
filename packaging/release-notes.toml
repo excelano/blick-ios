@@ -2,11 +2,11 @@
 # against the release being cut, so notes left from last time stop the release
 # rather than reaching the listing.
 
-version = "1.10.1"
+version = "1.11.0"
 
 [locales."en-us"]
 whats-new = """
-Blick has a new name on the App Store: Blick: Workday at a Glance. The wording \
-inside the app is simpler to match. Everything works as before, and your \
-accounts and settings stay as they are.
+Shortcuts can archive, delete, mark, flag and move mail.
+
+An all-day event shows as All day on its own date, and no longer counts as the next meeting or a conflict. An event that covers several days is listed on each of them. An all-day invitation reads All day in place of clock times. A message that cannot be sent says why in plain words.
 """
