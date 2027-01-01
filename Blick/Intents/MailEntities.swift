@@ -85,6 +85,8 @@ struct MailboxEntity: AppEntity {
     }
 }
 
+// The category schema is new in the iOS 27 SDK, which requires it of a message.
+#if compiler(>=6.4)
 @AppEnum(schema: .mail.category)
 enum MailCategory: String, AppEnum {
     case focused
@@ -95,6 +97,18 @@ enum MailCategory: String, AppEnum {
         .other: "Other"
     ]
 }
+#else
+enum MailCategory: String, AppEnum {
+    case focused
+    case other
+
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Category"
+    static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
+        .focused: "Focused",
+        .other: "Other"
+    ]
+}
+#endif
 
 @AppEntity(schema: .mail.message)
 struct MailMessageEntity: AppEntity {
