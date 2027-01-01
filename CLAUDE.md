@@ -39,6 +39,8 @@ The local-notification prefix is `blick.meeting.`; pending notifications live in
 
 Graph's `/move` re-creates the message under a new id, including the move back on undo. Any row restored after an undo must carry the id the move returned, or every later action on it targets an id that no longer resolves.
 
+The Mac has Xcode 26 and releases are built with Xcode 27 on a hosted runner, so code can pass on one and fail on the other. Code that needs the newer compiler goes behind `#if compiler(>=6.4)` with a plain version for the Mac, as `MailCategory` in `Blick/Intents/MailEntities.swift` does. Before releasing such a change, build it on the runner, which uploads nothing: `gh workflow run ios.yml -R excelano/build -f repo=excelano/blick-ios -f ref=<sha> -f version=<x>-test -f bundle_id=com.excelano.checkin -f project=Blick.xcodeproj -f scheme=Blick`.
+
 ## Where the docs are
 
 Repo's canonical docs are `README.md`, `FEATURES.md` (shipped functionality), `RELEASING.md` (the App Store cut runbook), `PRIVACY.md`, `SECURITY.md`, `SELF-HOSTING.md`, and `IT-APPROVAL.md`. The feature backlog lives in GitHub issues. Current task comes from conversation, not from this file.
